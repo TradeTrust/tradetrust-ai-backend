@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: template_generator
+      POSTGRES_PASSWORD: template_generator
+      POSTGRES_DB: template_generator
+    ports:
+      - "54329:5432"
+    volumes:
+      - template_generator_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U template_generator -d template_generator"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  template_generator_pg:

@@ -1,0 +1,182 @@
+import { Pool } from "pg";
+import { AiClient, AiResult } from "./ai";
+import { Identity, verifyIdentity } from "./auth";
+import { Config } from "./config";
+import { withClient } from "./db";
+import { nextSgtMidnight, sgtDay } from "./sgt";
+import { prepareUpload } from "./upload/prepareUpload";
+import {
+  anonymiseExpired,
+  attemptsUsed,
+  findOrCreateUser,
+  limitFor,
+  loadRules,
+  reserveAttempt,
+  settleAttempt,
+  usageSnapshot,
+} from "./usage";
+
+export type App = {
+  pool: Pool;
+  config: Config;
+  ai?: AiClient;
+};
+
+const ERROR_STATUS: Record<string, number> = {
+  AUTH_REQUIRED: 401,
+  CONSENT_REQUIRED: 400,
+  INVALID_FILE_TYPE: 415,
+  FILE_TOO_LARGE: 413,
+  UNREADABLE_FILE: 422,
+  RATE_LIMITED: 429,
+  DAILY_LIMIT_REACHED: 503,
+  CREDIT_EXHAUSTED: 503,
+  SERVICE_DOWN: 503,
+  AI_TIMEOUT: 504,
+  AI_INVALID_OUTPUT: 502,
+  NOT_A_DOCUMENT: 422,
+  METHOD_NOT_ALLOWED: 405,
+};
+
+export function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}
+
+function error(code: string): Response {
+  return json(ERROR_STATUS[code] || 500, { code });
+}
+
+function log(event: string, fields: { userId?: string; code?: string }): void {
+  console.info(JSON.stringify({ event, ...fields }));
+}
+
+async function identityOrReject(request: Request, app: App): Promise<Identity | Response> {
+  const identity = await verifyIdentity(request, app.config);
+  if (!identity) return error("AUTH_REQUIRED");
+  return identity;
+}
+
+export async function handleQuota(request: Request, app: App): Promise<Response> {
+  if (request.method !== "GET") return error("METHOD_NOT_ALLOWED");
+  const identity = await identityOrReject(request, app);
+  if (identity instanceof Response) return identity;
+  return withClient(app.pool, async (client) => {
+    const userId = await findOrCreateUser(client, identity);
+    const rules = await loadRules(client);
+    const limit = limitFor(rules, identity, app.config.dailyAttempts);
+    const snapshot = await usageSnapshot(client, {
+      userId,
+      day: sgtDay(),
+      limit,
+      ceiling: app.config.spendCeilingUsd,
+      creditExhausted: app.config.aiCreditExhausted,
+      staleHoldSeconds: app.config.staleHoldSeconds,
+    });
+    log("quota", { userId });
+    return json(200, {
+      attemptsRemaining: snapshot.attemptsRemaining,
+      limit,
+      resetsAt: nextSgtMidnight(),
+      serviceAvailable: snapshot.serviceAvailable,
+      unavailableReason: snapshot.unavailableReason,
+    });
+  });
+}
+
+async function finish(app: App, generationId: string, started: number, result: AiResult): Promise<Response> {
+  const durationMs = Date.now() - started;
+  if (result.ok) {
+    await withClient(app.pool, (client) =>
+      settleAttempt(client, {
+        generationId,
+        status: "success",
+        outcome: "success",
+        cost: result.costUsd ?? app.config.estimatedMaxCostUsd,
+        durationMs,
+      })
+    );
+    return json(200, { ...result.output, attemptsRemaining: undefined });
+  }
+  if (!result.called) {
+    await withClient(app.pool, (client) =>
+      settleAttempt(client, { generationId, status: "released", outcome: result.code, cost: null, durationMs })
+    );
+    return error(result.code);
+  }
+  await withClient(app.pool, (client) =>
+    settleAttempt(client, {
+      generationId,
+      status: "failed",
+      outcome: result.code,
+      cost: result.costUsd ?? app.config.estimatedMaxCostUsd,
+      durationMs,
+    })
+  );
+  return error(result.code);
+}
+
+export async function handleGenerate(request: Request, app: App): Promise<Response> {
+  if (request.method !== "POST") return error("METHOD_NOT_ALLOWED");
+  const identity = await identityOrReject(request, app);
+  if (identity instanceof Response) return identity;
+  const prepared = await prepareUpload(request);
+  if (!prepared.ok) {
+    log("upload_rejected", { code: prepared.code });
+    return error(prepared.code);
+  }
+  await withClient(app.pool, (client) => findOrCreateUser(client, identity));
+  if (app.config.aiCreditExhausted) return error("CREDIT_EXHAUSTED");
+  if (!app.config.aiEnabled || !app.ai) return error("SERVICE_DOWN");
+
+  const reserved = await withClient(app.pool, async (client) => {
+    const userId = await findOrCreateUser(client, identity);
+    const rules = await loadRules(client);
+    const limit = limitFor(rules, identity, app.config.dailyAttempts);
+    const reservation = await reserveAttempt(client, {
+      userId,
+      day: sgtDay(),
+      limit,
+      estimate: app.config.estimatedMaxCostUsd,
+      ceiling: app.config.spendCeilingUsd,
+      staleHoldSeconds: app.config.staleHoldSeconds,
+    });
+    return { userId, limit, reservation };
+  });
+  if (!reserved.reservation.ok) {
+    log("reserve_rejected", { userId: reserved.userId, code: reserved.reservation.code });
+    return error(reserved.reservation.code);
+  }
+
+  const started = Date.now();
+  let result: AiResult;
+  try {
+    result = await app.ai.generate(prepared.file);
+  } catch {
+    result = { ok: false, called: false, code: "SERVICE_DOWN" };
+  }
+  const response = await finish(app, reserved.reservation.generationId, started, result);
+  if (response.ok) {
+    const used = await withClient(app.pool, (client) => attemptsUsed(client, reserved.userId, sgtDay()));
+    const body = (await response.json()) as Record<string, unknown>;
+    delete body.attemptsRemaining;
+    log("generated", { userId: reserved.userId });
+    return json(200, { ...body, attemptsRemaining: Math.max(0, reserved.limit - used) });
+  }
+  log("generate_failed", { userId: reserved.userId });
+  return response;
+}
+
+export async function handleAnonymise(app: App): Promise<number> {
+  return withClient(app.pool, (client) => anonymiseExpired(client));
+}
+
+export async function route(request: Request, app: App): Promise<Response> {
+  const path = new URL(request.url).pathname;
+  if (request.method === "GET" && path === "/health") return json(200, { ok: true });
+  if (path === "/template-generator/quota") return handleQuota(request, app);
+  if (path === "/template-generator/generate") return handleGenerate(request, app);
+  return json(404, { code: "NOT_FOUND" });
+}

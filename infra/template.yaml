@@ -1,0 +1,46 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Quota and daily anonymisation Lambdas. Generate stays on the HTTP server because a 10 MB upload does not fit in a Lambda event.
+
+Parameters:
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+  GoogleClientIds:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        NODE_ENV: production
+        DATABASE_URL: !Ref DatabaseUrl
+        GOOGLE_CLIENT_IDS: !Ref GoogleClientIds
+        AI_ENABLED: "false"
+
+Resources:
+  QuotaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../dist/
+      Handler: lambda.quota
+      Events:
+        GetQuota:
+          Type: HttpApi
+          Properties:
+            Path: /template-generator/quota
+            Method: GET
+  AnonymiseFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../dist/
+      Handler: lambda.anonymise
+      Events:
+        Daily:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 16 * * ? *)
+            Description: 00:30 SGT. Clear Google account ids idle for 90 days.
