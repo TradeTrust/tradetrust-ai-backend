@@ -157,3 +157,38 @@ test("scripts, frames and every stylesheet url are removed", () => {
   assert.doesNotMatch(css, /@import/);
   assert.doesNotMatch(css, /data:image/);
 });
+
+test("a signature image is kept only as a base64 data URL", () => {
+  const html = sanitizeTemplate('<img data-field="signature" alt="signature" src="data:image/png;base64,aaaa"><img src="https://evil.example/a.png"><span data-field="issuedIn"></span>');
+  assert.match(html, /src="data:image\/png;base64,aaaa"/);
+  assert.match(html, /data-field="signature"/);
+  assert.doesNotMatch(html, /https:\/\/evil/);
+  assert.match(SYSTEM_PROMPT, /data:image\/png;base64/);
+  assert.match(SYSTEM_PROMPT, /classify every mark/);
+  assert.match(SYSTEM_PROMPT, /SAMPLE stamp/);
+  assert.match(SYSTEM_PROMPT, /Issued in/);
+});
+
+test("a QR code is left out of the template, the fields and the context", () => {
+  const output = buildTemplate({
+    credentialSubject: {
+      holderName: { key: "Name", value: "Ada" },
+      qrCode: { key: "QR code", value: "https://example.test/qr" },
+    },
+    template: '<div class="page"><span data-field="holderName"></span><div class="qr"><span data-field="qrCode"></span></div></div>',
+    stylesheet: ".page{color:#111}.qr{width:150px}",
+    fields: [
+      { label: "Name", type: "string", confidence: 0.9 },
+      { label: "QR code", type: "string", confidence: 0.9 },
+    ],
+  });
+  assert.ok(output);
+  assert.equal(output.template.includes("qr"), false);
+  assert.equal("qrCode" in output.credentialSubject, false);
+  assert.equal(output.fields.some((field) => /qr/i.test(field.name) || /qr/i.test(field.label)), false);
+  const context = output.context["@context"] as { Document: { "@context": Record<string, unknown> } };
+  assert.equal("qrCode" in context.Document["@context"], false);
+  assert.match(output.stylesheet, /\.page\{color:#111\}/);
+  assert.doesNotMatch(output.stylesheet, /\.qr/);
+  assert.match(SYSTEM_PROMPT, /skip that QR code/);
+});
