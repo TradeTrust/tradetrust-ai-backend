@@ -5,7 +5,8 @@ import { Pool, PoolClient } from "pg";
 let pool: Pool | undefined;
 
 export function getPool(databaseUrl: string): Pool {
-  if (!pool) pool = new Pool({ connectionString: databaseUrl, max: 10 });
+  const max = process.env.AWS_LAMBDA_FUNCTION_NAME ? 1 : 10;
+  if (!pool) pool = new Pool({ connectionString: databaseUrl, max });
   return pool;
 }
 

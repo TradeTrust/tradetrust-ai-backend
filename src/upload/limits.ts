@@ -1,4 +1,4 @@
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
 export const PDF_WORKER_TIMEOUT_MS = 4000;
 export const PDF_WORKER_RESOURCE_LIMITS = {
