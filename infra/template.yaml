@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Quota and daily anonymisation Lambdas. Generate stays on the HTTP server because a 10 MB upload does not fit in a Lambda event.
+Description: TradeTrust AI template generator. One Function URL serves health, quota, and generate.
 
 Parameters:
   DatabaseUrl:
@@ -8,10 +8,35 @@ Parameters:
     NoEcho: true
   GoogleClientIds:
     Type: String
+  OpenRouterApiKey:
+    Type: String
+    NoEcho: true
+  OpenRouterModel:
+    Type: String
+    Default: z-ai/glm-5.3-flash
+  AiEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+  CorsOrigins:
+    Type: CommaDelimitedList
+  DailyAttempts:
+    Type: String
+    Default: "3"
+  DailySpendCeilingUsd:
+    Type: String
+    Default: "10"
+  EstimatedMaxCostUsd:
+    Type: String
+    Default: "0.20"
 
 Globals:
   Function:
     Runtime: nodejs22.x
+    Architectures:
+      - x86_64
     Timeout: 30
     MemorySize: 256
     Environment:
@@ -19,24 +44,37 @@ Globals:
         NODE_ENV: production
         DATABASE_URL: !Ref DatabaseUrl
         GOOGLE_CLIENT_IDS: !Ref GoogleClientIds
-        AI_ENABLED: "false"
+        OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+        OPENROUTER_MODEL: !Ref OpenRouterModel
+        AI_ENABLED: !Ref AiEnabled
+        CORS_ORIGINS: !Join [",", !Ref CorsOrigins]
+        DAILY_ATTEMPTS: !Ref DailyAttempts
+        DAILY_SPEND_CEILING_USD: !Ref DailySpendCeilingUsd
+        ESTIMATED_MAX_COST_USD: !Ref EstimatedMaxCostUsd
 
 Resources:
-  QuotaFunction:
+  ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: ../dist/
-      Handler: lambda.quota
-      Events:
-        GetQuota:
-          Type: HttpApi
-          Properties:
-            Path: /template-generator/quota
-            Method: GET
+      CodeUri: ../.lambda/
+      Handler: lambda.handler
+      Timeout: 90
+      MemorySize: 1769
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowMethods:
+            - GET
+            - POST
+            - OPTIONS
+          AllowHeaders:
+            - authorization
+            - content-type
+          AllowOrigins: !Ref CorsOrigins
   AnonymiseFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: ../dist/
+      CodeUri: ../.lambda/
       Handler: lambda.anonymise
       Events:
         Daily:
@@ -44,3 +82,8 @@ Resources:
           Properties:
             Schedule: cron(30 16 * * ? *)
             Description: 00:30 SGT. Clear Google account ids idle for 90 days.
+
+Outputs:
+  ApiUrl:
+    Description: Function URL for health, quota, and generate
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl

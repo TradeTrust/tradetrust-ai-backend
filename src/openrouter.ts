@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { AiClient, AiResult, CredentialPair, GeneratedTemplate } from "./ai";
 import { Config } from "./config";
 import { pdfPageImages } from "./pdfPages";
+import { applyMarkValues, embedMarkImages } from "./markImage";
 import { CleanUpload } from "./upload/prepareUpload";
 
 const NAME_RULE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -19,7 +20,7 @@ export const SYSTEM_PROMPT = [
   "Split every distinct fact into its own field. A name and an address printed in the same column, cell, or line are different fields.",
   "Copy each value exactly as printed. Do not correct spelling, do not invent a value, and do not leave a printed value out. A printed value is never an empty string. The key is the label of that value, not a heading copied from another box. Keep short values such as the country after Issued in, the certificate number, dates, ports, each goods-table cell, the importing party, and the place of signature.",
   "The stylesheet must not use @import or url(). If a page has a QR code, skip that QR code. Do not generate a QR component, a QR class, a credentialSubject field, a context term, or a fields entry for it. Do not reproduce the code, leave a placeholder, or copy its payload.",
-  'Each image mark is its own element: <img data-field="camelCaseName" alt="stamp or signature" src="data:image/png;base64,...">. Give a signature, a seal, and a SAMPLE stamp different field names. credentialSubject stores that same data URL as the value, and the field name is what the context must define. Do not replace the ink with a font, a character, CSS text, or an empty box.',
+  'Each image mark is an empty <img data-field="camelCaseName" alt="stamp or signature" data-box="page,x,y,width,height">. page starts at 1. x, y, width, and height are percentages of that page. Give a signature, a seal, and a SAMPLE stamp different field names. Do not write base64 and do not invent pixels. The server copies the mark from the page.',
   "Keep the HTML and CSS compact. Reuse one class for repeated rows and cells. documentType is a short lowercase slug.",
   "Success shape:",
   '{"notADocument":false,"documentType":"short-slug","template":"<div class=\\"page\\">...</div>","stylesheet":".page{...}","credentialSubject":{"holderName":{"key":"Name","value":"exact text"}},"fields":[{"label":"Name","group":"section or empty","type":"string","confidence":0.9}]}',
@@ -98,7 +99,7 @@ const DROP_WITH_CONTENT = ["script", "iframe", "object", "embed", "style"];
 /** Bindings other than data-field make the template unusable. */
 export function usesForeignBinding(html: string): boolean {
   if (/\{\{|\}\}|\{%|%\}|\[\[|\]\]/.test(html)) return true;
-  return /\s(?:data-(?!field\b)[\w-]+|ng-[\w-]+|v-[\w-]+|th:[\w-]+)\s*=/i.test(html);
+  return /\s(?:data-(?!field\b|box\b)[\w-]+|ng-[\w-]+|v-[\w-]+|th:[\w-]+)\s*=/i.test(html);
 }
 
 /** Allowlisted body HTML. Scripts, handlers, frames and external URLs are removed. */
@@ -190,7 +191,7 @@ function stripQrMarkup(html: string): string {
     let depth = 1;
     const nested = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
     nested.lastIndex = open.lastIndex;
-    let close: RegExpExecArray | null;
+    let close: RegExpExecArray | null = null;
     while (depth > 0 && (close = nested.exec(html))) {
       depth += close[1] ? -1 : 1;
     }
@@ -419,6 +420,11 @@ export function createOpenRouterClient(config: Config): AiClient {
         const parsed = parseModelJson(text);
         const body = { usage: completion.usage };
         if (parsed?.notADocument === true) return { ok: false, called: true, code: "NOT_A_DOCUMENT", costUsd: costOf(body) };
+        if (parsed && typeof parsed.template === "string") {
+          const marks = await embedMarkImages(parsed.template, pages);
+          parsed.template = marks.template;
+          applyMarkValues(parsed, marks.urls);
+        }
         const output = parsed ? buildTemplate(parsed) : null;
         if (!output) {
           console.info(JSON.stringify({

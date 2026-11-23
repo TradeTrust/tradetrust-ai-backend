@@ -163,7 +163,8 @@ test("a signature image is kept only as a base64 data URL", () => {
   assert.match(html, /src="data:image\/png;base64,aaaa"/);
   assert.match(html, /data-field="signature"/);
   assert.doesNotMatch(html, /https:\/\/evil/);
-  assert.match(SYSTEM_PROMPT, /data:image\/png;base64/);
+  assert.match(SYSTEM_PROMPT, /data-box/);
+  assert.match(SYSTEM_PROMPT, /Do not write base64/);
   assert.match(SYSTEM_PROMPT, /classify every mark/);
   assert.match(SYSTEM_PROMPT, /SAMPLE stamp/);
   assert.match(SYSTEM_PROMPT, /Issued in/);

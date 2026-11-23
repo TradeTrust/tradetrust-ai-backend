@@ -68,8 +68,8 @@ test("an unreadable PDF is rejected and a readable PNG is accepted", async () =>
   if (accepted.ok) assert.equal(accepted.file.mediaType, "image/png");
 });
 
-test("a PDF over 10 MB is rejected before it is parsed", async () => {
-  const tooBig = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(10 * 1024 * 1024)]);
+test("a PDF over 4 MB is rejected before it is parsed", async () => {
+  const tooBig = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(4 * 1024 * 1024)]);
   const result = await prepareUpload(multipart([
     { name: "consent", value: "true" },
     { name: "file", filename: "large.pdf", type: "application/pdf", value: tooBig },

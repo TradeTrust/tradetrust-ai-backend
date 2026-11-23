@@ -6,7 +6,7 @@ API for the TradeTrust AI Template Generator. It checks a Google sign-in, accept
 
 The model reply is JSON. `credentialSubject` is one object: each property name is a `data-field`, and each value is `{ key, value }`. `key` is the printed label and `value` is the text copied from the document. A list, or a value nested beyond that pair, is rejected. A name and an address in the same column are separate fields. A QR code printed on the page is read and placed back into the template.
 
-Postgres runs in Docker. Quota and the daily anonymisation job are Lambda handlers. Generate stays on this HTTP server because a 10 MB file does not fit in a Lambda event.
+Postgres runs in Docker for local development. The hosted API is one Lambda behind a Function URL. The browser can choose a file up to 10 MB. A file over 4 MB is reduced in the browser, and the function rejects anything still over 4 MB.
 
 ## Prerequisites
 
@@ -73,12 +73,15 @@ npm test
 
 ## Lambda
 
-`src/lambda.ts` exports `quota` and `anonymise`. `infra/template.yaml` schedules anonymisation at 00:30 SGT. Those functions do not call the model.
+`src/lambda.ts` exports `handler` and `anonymise`. `handler` is the Function URL for `GET /health`, `GET /template-generator/quota`, and `POST /template-generator/generate`. The function timeout is 90 seconds. `anonymise` runs at 00:30 SGT and does not call the model.
+
+`npm run package:lambda` compiles the server and installs production dependencies into `.lambda`. Build that package on Linux. `@napi-rs/canvas` needs the Linux x64 binary, so a package built on macOS will not run in Lambda. `.github/workflows/deploy.yml` builds it on Ubuntu and deploys with SAM. A push to `dev` deploys `tradetrust-ai-backend-dev`. A manual run from `main` deploys `tradetrust-ai-backend-prod`. The database must be reachable from the function.
 
 ```bash
-npm run build
+npm run package:lambda
+cd infra
+sam build
+sam deploy --guided
 ```
 
-Run `npm run migrate` against RDS before the functions run.
-
-Generate stays on `npm start`, or the container image, so the process can read a 10 MB body directly.
+Run `npm run migrate` against RDS before the functions run. `npm run dev` remains the local server and uses the same 4 MB cap.
