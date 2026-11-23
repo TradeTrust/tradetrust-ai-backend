@@ -75,7 +75,7 @@ npm test
 
 `src/lambda.ts` exports `handler` and `anonymise`. `handler` is the Function URL for `GET /health`, `GET /template-generator/quota`, and `POST /template-generator/generate`. The function timeout is 90 seconds. `anonymise` runs at 00:30 SGT and does not call the model.
 
-`npm run package:lambda` compiles the server and installs production dependencies into `.lambda`. Build that package on Linux. `@napi-rs/canvas` needs the Linux x64 binary, so a package built on macOS will not run in Lambda. `.github/workflows/deploy.yml` builds it on Ubuntu and deploys with SAM. A push to `dev` deploys `tradetrust-ai-backend-dev`. A manual run from `main` deploys `tradetrust-ai-backend-prod`. The database must be reachable from the function.
+`npm run package:lambda` compiles the server and installs production dependencies into `.lambda`. Build that package on Linux. `@napi-rs/canvas` needs the Linux x64 binary, so a package built on macOS will not run in Lambda. `.github/workflows/deploy.yml` builds it on Ubuntu and deploys with SAM. A push to `dev` deploys `tradetrust-ai-backend-dev`. A manual run from `main` deploys `tradetrust-ai-backend-prod`. The database must be reachable from the function. Each warm container keeps one Postgres connection and closes it after 10 seconds idle. The API function is capped at 40 concurrent executions and the nightly job at 1, so a spike stays under the connection limit of a `db.t4g.micro`. Set `idle_in_transaction_session_timeout` to `10000` on the RDS parameter group as well. The function also sets that limit on each connection.
 
 ```bash
 npm run package:lambda
