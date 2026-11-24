@@ -68,6 +68,7 @@ Resources:
             - GET
             - POST
           AllowHeaders:
+            - accept
             - authorization
             - content-type
           AllowOrigins: !Ref CorsOrigins
