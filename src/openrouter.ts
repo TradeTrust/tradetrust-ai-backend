@@ -294,15 +294,15 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
   if (!rawPairs || rawPairs.length === 0) return null;
   const used = new Set<string>();
   const detailed = (rawPairs as ModelPair[])
-    .map((pair) => {
-      const key = typeof pair.key === "string" ? pair.key.trim() : "";
-      const value = typeof pair.value === "string" ? pair.value : pair.value == null ? "" : String(pair.value);
-      const group = typeof pair.group === "string" ? pair.group.trim() : "";
+    .map((pair): (NamedPair & { group: string }) | null => {
+      const key = typeof pair?.key === "string" ? pair.key.trim() : "";
+      const value = typeof pair?.value === "string" ? pair.value : pair?.value == null ? "" : String(pair.value);
+      const group = typeof pair?.group === "string" ? pair.group.trim() : "";
       if (!key) return null;
       const propertyName = typeof pair.propertyName === "string" && NAME_RULE.test(pair.propertyName) ? pair.propertyName : undefined;
-      return { key, value, group, name: slug(key, used), propertyName };
+      return { key, value, group, name: slug(key, used), ...(propertyName ? { propertyName } : {}) };
     })
-    .filter((pair): pair is NamedPair & { group: string } => Boolean(pair))
+    .filter((pair): pair is NamedPair & { group: string } => pair !== null)
     .filter((pair) => !isQrField(pair.name, pair.key));
   if (detailed.length === 0) return null;
 
