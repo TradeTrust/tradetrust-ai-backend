@@ -1,17 +1,27 @@
 import { readFileSync, readdirSync } from "fs";
 import path from "path";
-import { Pool, PoolClient } from "pg";
+import { Pool, PoolConfig, PoolClient } from "pg";
 
 let pool: Pool | undefined;
+
+/** Drop sslmode from the URL and set TLS directly. pg warns when sslmode is require. */
+export function poolOptions(databaseUrl: string, onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME)): PoolConfig {
+  const url = new URL(databaseUrl);
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("uselibpqcompat");
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  return {
+    connectionString: url.toString(),
+    max: onLambda ? 1 : 10,
+    idleTimeoutMillis: onLambda ? 10_000 : undefined,
+    ssl: local ? undefined : { rejectUnauthorized: true },
+  };
+}
 
 export function getPool(databaseUrl: string): Pool {
   if (pool) return pool;
   const onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
-  pool = new Pool({
-    connectionString: databaseUrl,
-    max: onLambda ? 1 : 10,
-    idleTimeoutMillis: onLambda ? 10_000 : undefined,
-  });
+  pool = new Pool(poolOptions(databaseUrl, onLambda));
   if (onLambda) {
     pool.on("connect", (client) => {
       void client.query("SET idle_in_transaction_session_timeout = '10000'");
