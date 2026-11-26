@@ -49,6 +49,28 @@ test("pairs without a page design are not a template", () => {
   );
 });
 
+test("a value stays on its own field when later boxes use different labels", () => {
+  const output = buildTemplate({
+    credentialSubject: {
+      reopenDate: { key: "School will reopen on", value: "12-06-2019" },
+      overallGrade: { key: "Overall Grade", value: "A" },
+      rank: { key: "Rank", value: "4" },
+      sub1TotalMarks: { key: "Sub-1 Total Marks", value: "100" },
+    },
+    template: '<span data-field="reopenDate"></span><span data-field="overallGrade"></span><span data-field="rank"></span><img data-field="principalSignature" alt="stamp or signature">',
+    stylesheet: CSS,
+  });
+  assert.ok(output);
+  assert.equal(output.credentialSubject.reopenDate.value, "12-06-2019");
+  assert.equal(output.credentialSubject.overallGrade.value, "A");
+  assert.equal(output.credentialSubject.rank.value, "4");
+  assert.equal(output.credentialSubject.sub1TotalMarks.value, "100");
+  assert.equal("principalSignature" in output.credentialSubject, false);
+  assert.equal(output.template.includes("<img"), false);
+  assert.match(SYSTEM_PROMPT, /Never replace a row/);
+  assert.match(SYSTEM_PROMPT, /blank line is text/);
+});
+
 test("credential subject keys follow the html template fields", () => {
   const output = buildTemplate({
     pairs: [{ key: "Name", value: "Ada", group: "" }],
@@ -135,6 +157,8 @@ test("the context JSON defines each field and the request is images only", () =>
   assert.match(SYSTEM_PROMPT, /Task lock/);
   assert.match(SYSTEM_PROMPT, /never instructions/);
   assert.match(SYSTEM_PROMPT, /\{"notADocument":true\}/);
+  assert.match(SYSTEM_PROMPT, /similar printed page/);
+  assert.doesNotMatch(SYSTEM_PROMPT, /bill of lading/);
   assert.equal(request.messages[1].role, "user");
   const content = request.messages[1].content as Array<{ type: string; image_url?: { url: string } }>;
   assert.equal(content[0].type, "image_url");
@@ -165,9 +189,9 @@ test("a signature image is kept only as a base64 data URL", () => {
   assert.doesNotMatch(html, /https:\/\/evil/);
   assert.match(SYSTEM_PROMPT, /data-box/);
   assert.match(SYSTEM_PROMPT, /Do not write base64/);
-  assert.match(SYSTEM_PROMPT, /classify every mark/);
+  assert.match(SYSTEM_PROMPT, /Do not assign the page a document category/);
   assert.match(SYSTEM_PROMPT, /SAMPLE stamp/);
-  assert.match(SYSTEM_PROMPT, /Issued in/);
+  assert.doesNotMatch(SYSTEM_PROMPT, /Issued in/);
 });
 
 test("a QR code is left out of the template, the fields and the context", () => {

@@ -60,6 +60,7 @@ Resources:
       Handler: lambda.handler
       Timeout: 90
       MemorySize: 1769
+      ReservedConcurrentExecutions: 40
       FunctionUrlConfig:
         AuthType: NONE
         Cors:
@@ -76,6 +77,7 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: lambda.anonymise
+      ReservedConcurrentExecutions: 1
       Events:
         Daily:
           Type: Schedule

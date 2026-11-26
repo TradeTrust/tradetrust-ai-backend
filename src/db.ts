@@ -5,8 +5,18 @@ import { Pool, PoolClient } from "pg";
 let pool: Pool | undefined;
 
 export function getPool(databaseUrl: string): Pool {
-  const max = process.env.AWS_LAMBDA_FUNCTION_NAME ? 1 : 10;
-  if (!pool) pool = new Pool({ connectionString: databaseUrl, max });
+  if (pool) return pool;
+  const onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+  pool = new Pool({
+    connectionString: databaseUrl,
+    max: onLambda ? 1 : 10,
+    idleTimeoutMillis: onLambda ? 10_000 : undefined,
+  });
+  if (onLambda) {
+    pool.on("connect", (client) => {
+      void client.query("SET idle_in_transaction_session_timeout = '10000'");
+    });
+  }
   return pool;
 }
 
