@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "tsx --env-file=.env src/server.ts",
-    "build": "tsc && mkdir -p dist/upload && cp src/upload/*.js dist/upload/",
+    "build": "tsc && mkdir -p dist/upload dist/certs && cp src/upload/*.js dist/upload/ && cp certs/global-bundle.pem dist/certs/",
     "package:lambda": "npm run build && rm -rf .lambda && mkdir -p .lambda && cp -r dist/. .lambda/ && cp package.json package-lock.json .lambda/ && npm ci --omit=dev --prefix .lambda",
     "start": "node --env-file=.env dist/server.js",
     "migrate": "tsx --env-file=.env src/migrate.ts",

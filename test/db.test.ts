@@ -9,7 +9,9 @@ test("a remote sslmode=require url keeps certificate checks and does not pass ss
   );
   assert.equal(options.max, 1);
   assert.equal(String(options.connectionString).includes("sslmode"), false);
-  assert.deepEqual(options.ssl, { rejectUnauthorized: true });
+  assert.equal(typeof options.ssl, "object");
+  assert.equal(options.ssl && "rejectUnauthorized" in options.ssl && options.ssl.rejectUnauthorized, true);
+  assert.match(String(options.ssl && "ca" in options.ssl ? options.ssl.ca : ""), /BEGIN CERTIFICATE/);
 });
 
 test("the local database does not use tls", () => {

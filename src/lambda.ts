@@ -27,6 +27,14 @@ function application(): App {
 }
 
 /** One Function URL serves health, quota, and generate. */
+function result(response: Response, body: string): FunctionUrlResult {
+  const headersOut: Record<string, string> = {};
+  response.headers.forEach((value, key) => {
+    headersOut[key] = value;
+  });
+  return { statusCode: response.status, headers: headersOut, body };
+}
+
 export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResult> {
   const method = event.requestContext?.http?.method || "GET";
   const headers = new Headers();
@@ -39,12 +47,20 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
       ? Buffer.from(event.body, "base64")
       : Buffer.from(event.body);
   const request = new Request(`https://api.local${event.rawPath || "/"}`, { method, headers, body });
-  const response = await route(request, application());
-  const headersOut: Record<string, string> = {};
-  response.headers.forEach((value, key) => {
-    headersOut[key] = value;
-  });
-  return { statusCode: response.status, headers: headersOut, body: await response.text() };
+  try {
+    const response = await route(request, application());
+    return result(response, await response.text());
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "handler_failed",
+      message: error instanceof Error ? error.message : "request failed",
+    }));
+    return {
+      statusCode: 500,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+      body: JSON.stringify({ code: "SERVICE_DOWN" }),
+    };
+  }
 }
 
 /** Daily EventBridge handler. Clears google_sub 90 days after last activity and keeps generation rows. */
