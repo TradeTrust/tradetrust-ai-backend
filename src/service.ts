@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { AiClient, AiResult } from "./ai";
-import { Identity, verifyIdentity } from "./auth";
+import { Identity, issuedSession, verifyIdentity } from "./auth";
 import { Config } from "./config";
 import { withClient } from "./db";
 import { nextSgtMidnight, sgtDay } from "./sgt";
@@ -54,7 +54,7 @@ function log(event: string, fields: { userId?: string; code?: string }): void {
 }
 
 async function identityOrReject(request: Request, app: App): Promise<Identity | Response> {
-  const identity = await verifyIdentity(request, app.config);
+  const identity = await verifyIdentity(request, app.config, app.pool);
   if (!identity) return error("AUTH_REQUIRED");
   return identity;
 }
@@ -96,13 +96,13 @@ async function finish(app: App, generationId: string, started: number, result: A
         outcome: "success",
         cost: result.costUsd ?? app.config.estimatedMaxCostUsd,
         durationMs,
-      })
+      }),
     );
     return json(200, { ...result.output, attemptsRemaining: undefined });
   }
   if (!result.called) {
     await withClient(app.pool, (client) =>
-      settleAttempt(client, { generationId, status: "released", outcome: result.code, cost: null, durationMs })
+      settleAttempt(client, { generationId, status: "released", outcome: result.code, cost: null, durationMs }),
     );
     return error(result.code);
   }
@@ -113,7 +113,7 @@ async function finish(app: App, generationId: string, started: number, result: A
       outcome: result.code,
       cost: result.costUsd ?? app.config.estimatedMaxCostUsd,
       durationMs,
-    })
+    }),
   );
   return error(result.code);
 }
@@ -175,8 +175,12 @@ export async function handleAnonymise(app: App): Promise<number> {
 
 export async function route(request: Request, app: App): Promise<Response> {
   const path = new URL(request.url).pathname;
-  if (request.method === "GET" && path === "/health") return json(200, { ok: true });
-  if (path === "/template-generator/quota") return handleQuota(request, app);
-  if (path === "/template-generator/generate") return handleGenerate(request, app);
-  return json(404, { code: "NOT_FOUND" });
+  let response: Response;
+  if (request.method === "GET" && path === "/health") response = json(200, { ok: true });
+  else if (path === "/template-generator/quota") response = await handleQuota(request, app);
+  else if (path === "/template-generator/generate") response = await handleGenerate(request, app);
+  else response = json(404, { code: "NOT_FOUND" });
+  const session = issuedSession(request);
+  if (session) response.headers.set("x-session-token", session);
+  return response;
 }

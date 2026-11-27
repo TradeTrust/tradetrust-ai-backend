@@ -27,19 +27,19 @@ The database is `template_generator` on `localhost:54329`. `npm run dev` and `np
 
 Copy the values in `.env.example`. Leave `OPENROUTER_API_KEY` empty in that file and put the real key only in `.env`.
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Postgres connection string |
-| `PORT` | HTTP port, `8080` locally |
-| `GOOGLE_CLIENT_IDS` | Comma-separated Google OAuth web client IDs |
-| `ALLOW_TEST_TOKENS` | Dev and CI only. Ignored when `NODE_ENV=production` |
-| `AI_ENABLED` | Send uploads to OpenRouter when `true` |
-| `OPENROUTER_MODEL` | Model id, `z-ai/glm-5.3-flash` |
-| `OPENROUTER_API_KEY` | OpenRouter key |
-| `DAILY_ATTEMPTS` | Attempts per user per day. Default `3` |
-| `DAILY_SPEND_CEILING_USD` | Daily spend ceiling. Default `10` |
-| `ESTIMATED_MAX_COST_USD` | Amount reserved for each hold. Default `0.20` |
-| `CORS_ORIGINS` | Browser origins allowed to call the API |
+| Variable                  | Purpose                                             |
+| ------------------------- | --------------------------------------------------- |
+| `DATABASE_URL`            | Postgres connection string                          |
+| `PORT`                    | HTTP port, `8080` locally                           |
+| `GOOGLE_CLIENT_IDS`       | Comma-separated Google OAuth web client IDs         |
+| `ALLOW_TEST_TOKENS`       | Dev and CI only. Ignored when `NODE_ENV=production` |
+| `AI_ENABLED`              | Send uploads to OpenRouter when `true`              |
+| `OPENROUTER_MODEL`        | Model id, `z-ai/glm-5.3-flash`                      |
+| `OPENROUTER_API_KEY`      | OpenRouter key                                      |
+| `DAILY_ATTEMPTS`          | Attempts per user per day. Default `3`              |
+| `DAILY_SPEND_CEILING_USD` | Daily spend ceiling. Default `10`                   |
+| `ESTIMATED_MAX_COST_USD`  | Amount reserved for each hold. Default `0.20`       |
+| `CORS_ORIGINS`            | Browser origins allowed to call the API             |
 
 ## API
 

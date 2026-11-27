@@ -1,4 +1,4 @@
-import http from "http";
+import http from "node:http";
 import { getConfig } from "./config";
 import { getPool, migrate } from "./db";
 import { createOpenRouterClient } from "./openrouter";
@@ -22,6 +22,7 @@ export function createServer(app: App): http.Server {
       res.setHeader("access-control-allow-origin", allowOrigin);
       res.setHeader("access-control-allow-headers", "authorization, content-type");
       res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+      res.setHeader("access-control-expose-headers", "x-session-token");
       res.setHeader("vary", "origin");
     }
     if (req.method === "OPTIONS") {

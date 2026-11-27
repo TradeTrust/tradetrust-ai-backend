@@ -41,20 +41,16 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
   for (const [key, value] of Object.entries(event.headers || {})) {
     if (value) headers.set(key, value);
   }
-  const body = method === "GET" || method === "HEAD" || !event.body
-    ? undefined
-    : event.isBase64Encoded
-      ? Buffer.from(event.body, "base64")
-      : Buffer.from(event.body);
+  let body: Buffer | undefined;
+  if (method !== "GET" && method !== "HEAD" && event.body) {
+    body = event.isBase64Encoded ? Buffer.from(event.body, "base64") : Buffer.from(event.body);
+  }
   const request = new Request(`https://api.local${event.rawPath || "/"}`, { method, headers, body });
   try {
     const response = await route(request, application());
     return result(response, await response.text());
-  } catch (error) {
-    console.error(JSON.stringify({
-      event: "handler_failed",
-      message: error instanceof Error ? error.message : "request failed",
-    }));
+  } catch {
+    console.error(JSON.stringify({ event: "handler_failed" }));
     return {
       statusCode: 500,
       headers: { "content-type": "application/json", "cache-control": "no-store" },

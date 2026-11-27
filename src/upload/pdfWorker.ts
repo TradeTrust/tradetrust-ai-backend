@@ -4,7 +4,10 @@ import { Worker } from "worker_threads";
 import { PDF_WORKER_RESOURCE_LIMITS, PDF_WORKER_TIMEOUT_MS } from "./limits";
 
 export function pdfWorkerFile(): string {
-  const candidates = [path.join(__dirname, "pdfSanitizeWorker.js"), path.join(process.cwd(), "src/upload/pdfSanitizeWorker.js")];
+  const candidates = [
+    path.join(__dirname, "pdfSanitizeWorker.js"),
+    path.join(process.cwd(), "src/upload/pdfSanitizeWorker.js"),
+  ];
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) throw new Error("PDF sanitizer worker is missing");
   return found;

@@ -15,7 +15,10 @@ test("a remote sslmode=require url keeps certificate checks and does not pass ss
 });
 
 test("the local database does not use tls", () => {
-  const options = poolOptions("postgres://template_generator:template_generator@localhost:54329/template_generator", false);
+  const options = poolOptions(
+    "postgres://template_generator:template_generator@localhost:54329/template_generator",
+    false,
+  );
   assert.equal(options.ssl, undefined);
   assert.equal(options.max, 10);
 });

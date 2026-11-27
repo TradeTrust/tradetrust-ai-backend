@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from "fs";
-import path from "path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { Pool, PoolConfig, PoolClient } from "pg";
 
 let pool: Pool | undefined;
@@ -36,8 +36,8 @@ export function getPool(databaseUrl: string): Pool {
   if (pool) return pool;
   const onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
   pool = new Pool(poolOptions(databaseUrl, onLambda));
-  pool.on("error", (error) => {
-    console.error(JSON.stringify({ event: "db_pool_error", message: error.message }));
+  pool.on("error", () => {
+    console.error(JSON.stringify({ event: "db_pool_error" }));
   });
   if (onLambda) {
     pool.on("connect", (client) => {
@@ -63,21 +63,12 @@ export async function withClient<T>(db: Pool, run: (client: PoolClient) => Promi
   }
 }
 
-export async function migrate(db: Pool, directory = path.join(process.cwd(), "migrations")): Promise<void> {
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      id text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )
-  `);
-  const files = readdirSync(directory)
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
-  for (const file of files) {
-    const applied = await db.query("SELECT 1 FROM schema_migrations WHERE id = $1", [file]);
-    if (applied.rowCount) continue;
+async function applyMigrations(client: PoolClient, directory: string, files: string[]): Promise<void> {
+  const [file, ...rest] = files;
+  if (!file) return;
+  const applied = await client.query("SELECT 1 FROM schema_migrations WHERE id = $1", [file]);
+  if (!applied.rowCount) {
     const sql = readFileSync(path.join(directory, file), "utf8");
-    const client = await db.connect();
     try {
       await client.query("BEGIN");
       await client.query(sql);
@@ -86,8 +77,27 @@ export async function migrate(db: Pool, directory = path.join(process.cwd(), "mi
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
-    } finally {
-      client.release();
     }
+  }
+  await applyMigrations(client, directory, rest);
+}
+
+export async function migrate(db: Pool, directory = path.join(process.cwd(), "migrations")): Promise<void> {
+  const client = await db.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(184202)");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id text PRIMARY KEY,
+        applied_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    const files = readdirSync(directory)
+      .filter((name) => name.endsWith(".sql"))
+      .sort((left, right) => left.localeCompare(right));
+    await applyMigrations(client, directory, files);
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(184202)");
+    client.release();
   }
 }
