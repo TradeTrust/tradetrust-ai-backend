@@ -119,7 +119,7 @@ test("quota rejects a missing token and otherwise creates the user without stori
   assert.equal(body.unavailableReason, null);
   assert.match(body.resetsAt, /^\d{4}-\d{2}-\d{2}T00:00:00\+08:00$/);
 
-  const stored = await pool.query("SELECT google_sub FROM users");
+  const stored = await pool.query("SELECT google_sub FROM users WHERE google_sub = 'sub-1'");
   assert.deepEqual(stored.rows, [{ google_sub: "sub-1" }]);
   const emailColumn = await pool.query(
     "SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'email'",
@@ -308,4 +308,37 @@ test("anonymisation clears the Google id, keeps the call row, and the next sign-
   await handleQuota(quotaRequest(token), appFor(pool));
   const next = await pool.query("SELECT user_id FROM users WHERE google_sub = 'sub-12'");
   assert.notEqual(next.rows[0].user_id, first.rows[0].user_id);
+});
+
+test("a developer is not limited and the role row cannot be deleted", async () => {
+  await pool.query(
+    `INSERT INTO role_rules (match_type, match_value, role, attempts_per_day, reason, added_by)
+     VALUES ('email', 'dev@example.com', 'developer', 0, 'manual developer access', 'operator')`,
+  );
+  const token = await sign("sub-dev", "dev@example.com");
+  const ai: AiClient = {
+    async generate() {
+      return { ok: true, output, costUsd: 0.5 };
+    },
+  };
+  const app = appFor(pool, { aiEnabled: true, dailyAttempts: 1, spendCeilingUsd: 0.2, estimatedMaxCostUsd: 0.2 }, ai);
+  const first = await handleGenerate(upload(token), app);
+  const second = await handleGenerate(upload(token), app);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  const quota = await handleQuota(quotaRequest(token), app);
+  const body = await quota.json();
+  assert.equal(body.unlimited, true);
+  assert.equal(body.serviceAvailable, true);
+  const kept = await pool.query("SELECT retained FROM users WHERE google_sub = 'sub-dev'");
+  assert.equal(kept.rows[0].retained, true);
+  await pool.query("UPDATE users SET last_seen_at = now() - interval '91 days' WHERE google_sub = 'sub-dev'");
+  const cleared = await handleAnonymise(app);
+  assert.equal(cleared, 0);
+  const stillThere = await pool.query("SELECT google_sub FROM users WHERE google_sub = 'sub-dev'");
+  assert.equal(stillThere.rows[0].google_sub, "sub-dev");
+  await assert.rejects(
+    pool.query("DELETE FROM role_rules WHERE role = 'developer'"),
+    /developer role rules cannot be deleted/,
+  );
 });

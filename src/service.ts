@@ -9,7 +9,9 @@ import {
   anonymiseExpired,
   attemptsUsed,
   findOrCreateUser,
+  developerAccess,
   limitFor,
+  retainDeveloper,
   loadRules,
   reserveAttempt,
   settleAttempt,
@@ -66,6 +68,8 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
   return withClient(app.pool, async (client) => {
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
+    const unlimited = developerAccess(rules, identity);
+    if (unlimited) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const snapshot = await usageSnapshot(client, {
       userId,
@@ -74,10 +78,12 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
       ceiling: app.config.spendCeilingUsd,
       creditExhausted: app.config.aiCreditExhausted,
       staleHoldSeconds: app.config.staleHoldSeconds,
+      unlimited,
     });
     log("quota", { userId });
     return json(200, {
       attemptsRemaining: snapshot.attemptsRemaining,
+      unlimited,
       limit,
       resetsAt: nextSgtMidnight(),
       serviceAvailable: snapshot.serviceAvailable,
@@ -134,6 +140,8 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
   const reserved = await withClient(app.pool, async (client) => {
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
+    const unlimited = developerAccess(rules, identity);
+    if (unlimited) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const reservation = await reserveAttempt(client, {
       userId,
@@ -142,8 +150,9 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
       estimate: app.config.estimatedMaxCostUsd,
       ceiling: app.config.spendCeilingUsd,
       staleHoldSeconds: app.config.staleHoldSeconds,
+      unlimited,
     });
-    return { userId, limit, reservation };
+    return { userId, limit, unlimited, reservation };
   });
   if (!reserved.reservation.ok) {
     log("reserve_rejected", { userId: reserved.userId, code: reserved.reservation.code });
@@ -163,7 +172,11 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     const body = (await response.json()) as Record<string, unknown>;
     delete body.attemptsRemaining;
     log("generated", { userId: reserved.userId });
-    return json(200, { ...body, attemptsRemaining: Math.max(0, reserved.limit - used) });
+    return json(200, {
+      ...body,
+      unlimited: reserved.unlimited,
+      attemptsRemaining: reserved.unlimited ? 1 : Math.max(0, reserved.limit - used),
+    });
   }
   log("generate_failed", { userId: reserved.userId });
   return response;
