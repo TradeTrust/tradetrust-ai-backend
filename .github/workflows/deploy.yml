@@ -73,6 +73,8 @@ jobs:
           test -n "$GOOGLE_CLIENT_IDS"
           test -n "$OPENROUTER_API_KEY"
           test -n "$CORS_ORIGINS"
+          EXTRA_CORS_ORIGINS="https://dev.tradetrust.io,https://ref.tradetrust.io"
+          CORS_ORIGINS="$(printf '%s,%s\n' "$CORS_ORIGINS" "$EXTRA_CORS_ORIGINS" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)"
           sam deploy \
             --stack-name tradetrust-ai-backend-dev \
             --resolve-s3 \
@@ -84,7 +86,7 @@ jobs:
               "GoogleClientIds=${GOOGLE_CLIENT_IDS}" \
               "OpenRouterApiKey=${OPENROUTER_API_KEY}" \
               "OpenRouterModel=${OPENROUTER_MODEL:-z-ai/glm-5.3-flash}" \
-              "CorsOrigins=${CORS_ORIGINS}"
+              "CorsOrigins=\"${CORS_ORIGINS}\""
 
       - name: Deploy Prod
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
