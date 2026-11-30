@@ -18,7 +18,7 @@ export const SYSTEM_PROMPT = [
   "Before writing HTML, look at each mark on its own. A sentence, label, name, address, date, number, or table cell is text. A handwritten signature, initials, seal, or ink stamp is an image, even when the stamp contains letters such as SAMPLE. Do not type a stamp, seal, or signature into a sentence. A printed label above a blank line is text.",
   "Then reproduce the page as HTML and CSS. Match the columns, tables, headings, borders, alignment, and colours. Every printed label stays in the HTML. Do not add wording that is not printed. Write every visible row and cell. Never replace a row, a cell, or a list with an ellipsis.",
   'Each value is an empty element: <span data-field="camelCaseName"></span>. Bind values only with data-field. A table cell that holds a value is its own data-field. The HTML must not contain script, style, iframe, form, or event-handler attributes.',
-  'credentialSubject is one JSON object. Each property name is the data-field of that box. Each value is {"key":"printed label","value":"exact text"}. Do not use a list, and do not put an object or a list inside value.',
+  'credentialSubject is one JSON object. Each property name is the data-field of that box. Each value is {"key":"printed label","value":"exact text"}. Do not use a list, and do not put an object or a list inside value. The data-field names and the credentialSubject names are the same set. A total, a grade, a remark, a note, and a footer or summary cell is a field: put that name in the HTML, in credentialSubject, and in fields, and copy its printed value. Before returning, read every data-field name and confirm that name is a credentialSubject key.',
   "Split every distinct fact into its own field. A name and an address in the same column, cell, or line are different fields. Two numbers stacked in one box are two fields.",
   "Copy each value exactly as printed. Do not correct spelling, invent a value, leave a printed value out, or move a value into the next box. A printed value is never an empty string. The key is the label of that same box. Keep short values.",
   'fields has one entry for each credentialSubject property: {"label":"printed label","group":"section or empty","type":"string","confidence":0.9}. confidence is from 0 to 1.',
@@ -312,6 +312,24 @@ function bindFieldNames(template: string, pairs: NamedPair[]): void {
   });
 }
 
+function labelFromName(name: string): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** An HTML data-field the model forgot still needs a credentialSubject property and a context term. */
+function coverTemplateFields(template: string, pairs: Array<NamedPair & { group: string }>): void {
+  const present = new Set(pairs.map((pair) => pair.name));
+  dataFieldNames(template).forEach((name) => {
+    if (present.has(name) || isQrField(name)) return;
+    present.add(name);
+    pairs.push({ name, key: labelFromName(name), value: "", group: "", propertyName: name });
+  });
+}
+
 function textValue(value: unknown): string | null {
   if (typeof value === "string") return value;
   if (value == null) return "";
@@ -379,6 +397,7 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
     typeof payload.stylesheet === "string" ? stripQrCss(sanitizeStylesheet(payload.stylesheet)).trim() : "";
   if (!template.includes("data-field") || !stylesheet) return null;
   bindFieldNames(template, detailed);
+  coverTemplateFields(template, detailed);
   const context = contextForFields(detailed.map((pair) => pair.name));
   if (
     !contextDefines(

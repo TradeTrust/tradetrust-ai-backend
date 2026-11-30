@@ -70,6 +70,28 @@ test("a value stays on its own field when later boxes use different labels", () 
   assert.equal(output.template.includes("<img"), false);
   assert.match(SYSTEM_PROMPT, /Never replace a row/);
   assert.match(SYSTEM_PROMPT, /blank line is text/);
+  assert.match(SYSTEM_PROMPT, /data-field names and the credentialSubject names are the same set/);
+  assert.match(SYSTEM_PROMPT, /footer or summary cell/);
+});
+
+test("an html field missing from the credential subject is added to the subject and the context", () => {
+  const output = buildTemplate({
+    credentialSubject: { holderName: { key: "Name", value: "Ada" } },
+    template:
+      '<span data-field="holderName"></span><span data-field="totalGrade"></span><span data-field="totalRemarks"></span>',
+    stylesheet: CSS,
+  });
+  assert.ok(output);
+  assert.equal(output.credentialSubject.holderName.value, "Ada");
+  assert.deepEqual(output.credentialSubject.totalGrade, { key: "Total Grade", value: "" });
+  assert.deepEqual(output.credentialSubject.totalRemarks, { key: "Total Remarks", value: "" });
+  const context = output.context["@context"] as { Document: { "@context": Record<string, unknown> } };
+  assert.equal("totalGrade" in context.Document["@context"], true);
+  assert.equal("totalRemarks" in context.Document["@context"], true);
+  assert.equal(
+    output.fields.some((field) => field.name === "totalGrade"),
+    true,
+  );
 });
 
 test("credential subject keys follow the html template fields", () => {
