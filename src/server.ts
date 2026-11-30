@@ -54,7 +54,7 @@ export function createServer(app: App): http.Server {
     const request = new Request(`http://${req.headers.host || "localhost"}${req.url || "/"}`, {
       method,
       headers: headersFrom(req.headers),
-      body: method === "GET" || method === "HEAD" ? undefined : Buffer.concat(chunks),
+      body: method === "GET" || method === "HEAD" ? undefined : new Uint8Array(Buffer.concat(chunks)),
     });
     const response = await route(request, app);
     const headersOut: Record<string, string> = {};

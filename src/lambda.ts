@@ -45,7 +45,11 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
   if (method !== "GET" && method !== "HEAD" && event.body) {
     body = event.isBase64Encoded ? Buffer.from(event.body, "base64") : Buffer.from(event.body);
   }
-  const request = new Request(`https://api.local${event.rawPath || "/"}`, { method, headers, body });
+  const request = new Request(`https://api.local${event.rawPath || "/"}`, {
+    method,
+    headers,
+    body: body ? new Uint8Array(body) : undefined,
+  });
   try {
     const response = await route(request, application());
     return result(response, await response.text());
