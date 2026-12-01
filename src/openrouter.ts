@@ -178,10 +178,14 @@ export function sanitizeTemplate(html: string): string {
   });
 }
 
+const SAFE_CSS_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
 export function sanitizeStylesheet(css: string): string {
   return css
     .replace(/@import[^;]*;?/gi, "")
-    .replace(/url\s*\([^)]*\)/gi, "none")
+    .replace(/url\s*\(\s*(['"]?)([\s\S]*?)\1\s*\)/gi, (full, _quote: string, value: string) =>
+      SAFE_CSS_IMAGE.test(value.trim().replace(/\s+/g, "")) ? full : "none",
+    )
     .replaceAll("<", "");
 }
 
