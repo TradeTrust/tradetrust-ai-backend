@@ -56,6 +56,22 @@ function log(event: string, fields: { userId?: string; code?: string }): void {
   console.info(JSON.stringify({ event, ...fields }));
 }
 
+function redacted(text: string): string {
+  return text
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/postgres(?:ql)?:\/\/\S+/gi, "postgres://[redacted]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[redacted-token]")
+    .slice(0, 500);
+}
+
+/** Server log for an unexpected failure. Tokens, addresses, and database URLs are removed. */
+export function logServiceFailure(error: unknown): void {
+  const name = error instanceof Error ? error.name : "Error";
+  const message = error instanceof Error ? redacted(error.message) : "";
+  console.error(JSON.stringify({ event: "handler_failed", name, message }));
+}
+
 async function identityOrReject(request: Request, app: App): Promise<Identity | Response> {
   const identity = await verifyIdentity(request, app.config, app.pool);
   if (!identity) return error("AUTH_REQUIRED");
@@ -70,7 +86,7 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
     const developer = developerAccess(rules, identity);
-    const preview = fromNetlifyPreview(request);
+    const preview = fromNetlifyPreview(request, app.config.trustedProxySecret);
     if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const snapshot = await usageSnapshot(client, {
@@ -144,7 +160,7 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
     const developer = developerAccess(rules, identity);
-    const preview = fromNetlifyPreview(request);
+    const preview = fromNetlifyPreview(request, app.config.trustedProxySecret);
     if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const reservation = await reserveAttempt(client, {
@@ -194,10 +210,15 @@ export async function handleAnonymise(app: App): Promise<number> {
 export async function route(request: Request, app: App): Promise<Response> {
   const path = new URL(request.url).pathname;
   let response: Response;
-  if (request.method === "GET" && path === "/health") response = json(200, { ok: true });
-  else if (path === "/template-generator/quota") response = await handleQuota(request, app);
-  else if (path === "/template-generator/generate") response = await handleGenerate(request, app);
-  else response = json(404, { code: "NOT_FOUND" });
+  try {
+    if (request.method === "GET" && path === "/health") response = json(200, { ok: true });
+    else if (path === "/template-generator/quota") response = await handleQuota(request, app);
+    else if (path === "/template-generator/generate") response = await handleGenerate(request, app);
+    else response = json(404, { code: "NOT_FOUND" });
+  } catch (error) {
+    logServiceFailure(error);
+    response = json(500, { code: "SERVICE_DOWN" });
+  }
   const session = issuedSession(request);
   if (session) response.headers.set("x-session-token", session);
   return response;

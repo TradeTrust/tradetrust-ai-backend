@@ -16,9 +16,16 @@ export function issuedSession(request: Request): string | undefined {
   return issuedSessions.get(request);
 }
 
-/** True the first time this exact token is presented. The hash is stored, not the token or the email. */
+/** Header and payload stay byte-for-byte. Only the signature is folded into canonical base64url. */
+function replayToken(token: string): string {
+  const parts = token.split(".");
+  if (parts.length !== 3) return token;
+  return `${parts[0]}.${parts[1]}.${Buffer.from(parts[2], "base64url").toString("base64url")}`;
+}
+
+/** True the first time this token is presented. Equivalent signature encodings share one hash. */
 export async function rememberToken(pool: Pool, token: string, expiresAtEpoch: number): Promise<boolean> {
-  const hash = createHash("sha256").update(token).digest("hex");
+  const hash = createHash("sha256").update(replayToken(token)).digest("hex");
   return withClient(pool, async (client) => {
     await client.query("BEGIN");
     try {

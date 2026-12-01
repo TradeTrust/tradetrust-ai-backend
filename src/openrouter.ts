@@ -330,10 +330,14 @@ function labelFromName(name: string): string {
 }
 
 /** An HTML data-field the model forgot still needs a credentialSubject property and a context term. */
-function coverTemplateFields(template: string, pairs: Array<NamedPair & { group: string }>): void {
+function coverTemplateFields(
+  template: string,
+  pairs: Array<NamedPair & { group: string }>,
+  excluded: ReadonlySet<string>,
+): void {
   const present = new Set(pairs.map((pair) => pair.name));
   dataFieldNames(template).forEach((name) => {
-    if (present.has(name) || isQrField(name)) return;
+    if (present.has(name) || excluded.has(name) || isQrField(name)) return;
     present.add(name);
     pairs.push({ name, key: labelFromName(name), value: "", group: "", propertyName: name });
   });
@@ -385,7 +389,7 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
   const rawPairs = Array.isArray(payload.pairs) ? payload.pairs : subjectPairs;
   if (!rawPairs || rawPairs.length === 0) return null;
   const used = new Set<string>();
-  const detailed = (rawPairs as ModelPair[])
+  const named = (rawPairs as ModelPair[])
     .map((pair): (NamedPair & { group: string }) | null => {
       const key = typeof pair?.key === "string" ? pair.key.trim() : "";
       const value = textValue(pair?.value);
@@ -396,8 +400,14 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
         typeof pair.propertyName === "string" && NAME_RULE.test(pair.propertyName) ? pair.propertyName : undefined;
       return { key, value, group, name: slug(key, used), ...(propertyName ? { propertyName } : {}) };
     })
-    .filter((pair): pair is NamedPair & { group: string } => pair !== null)
-    .filter((pair) => !isQrField(pair.name, pair.key));
+    .filter((pair): pair is NamedPair & { group: string } => pair !== null);
+  const excluded = new Set<string>();
+  const detailed = named.filter((pair) => {
+    if (!isQrField(pair.name, pair.key)) return true;
+    excluded.add(pair.name);
+    if (pair.propertyName) excluded.add(pair.propertyName);
+    return false;
+  });
   if (detailed.length === 0) return null;
 
   const template =
@@ -406,7 +416,7 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
     typeof payload.stylesheet === "string" ? stripQrCss(sanitizeStylesheet(payload.stylesheet)).trim() : "";
   if (!template.includes("data-field") || !stylesheet) return null;
   bindFieldNames(template, detailed);
-  coverTemplateFields(template, detailed);
+  coverTemplateFields(template, detailed, excluded);
   const context = contextForFields(detailed.map((pair) => pair.name));
   if (
     !contextDefines(

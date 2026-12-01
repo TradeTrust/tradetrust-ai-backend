@@ -17,7 +17,9 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --import tsx --test test/*.test.ts"
+    "check-types": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "ci": "npm run lint && npm run format:check && npm run check-types && npm run db:up && npm run test"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.0",

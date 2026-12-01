@@ -272,3 +272,18 @@ test("a QR code is left out of the template, the fields and the context", () => 
   assert.doesNotMatch(output.stylesheet, /\.qr/);
   assert.match(SYSTEM_PROMPT, /skip that QR code/);
 });
+
+test("a field excluded as a QR code is not added back, and an ordinary missing field still is", () => {
+  const output = buildTemplate({
+    credentialSubject: {
+      holderName: { key: "Name", value: "Ada" },
+      verificationLink: { key: "QR code", value: "https://example.test/qr" },
+    },
+    template:
+      '<span data-field="holderName"></span><span data-field="verificationLink"></span><span data-field="totalGrade"></span>',
+    stylesheet: CSS,
+  });
+  assert.ok(output);
+  assert.equal("verificationLink" in output.credentialSubject, false);
+  assert.deepEqual(output.credentialSubject.totalGrade, { key: "Total Grade", value: "" });
+});

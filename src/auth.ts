@@ -31,6 +31,24 @@ function identityFromPayload(payload: Record<string, unknown>, clientIds: string
   return { sub, email, hd };
 }
 
+/**
+ * Signs the session before the Google token is stored.
+ * A signing failure throws and leaves the credential unused. A duplicate token returns false and is not attached.
+ */
+export async function rememberSignedSession(
+  request: Request,
+  token: string,
+  identity: Identity,
+  exp: number,
+  audience: string,
+  pool: Pool,
+): Promise<boolean> {
+  const session = await signSession(await sessionKey(pool), identity, exp, audience);
+  if (!(await rememberToken(pool, token, exp))) return false;
+  keepSession(request, session);
+  return true;
+}
+
 /** Verifies a Google ID token. Dev and CI may also accept an HS256 test token. A Google token is accepted once; the response carries a session token for the rest of its lifetime. */
 export async function verifyIdentity(request: Request, config: Config, pool?: Pool): Promise<Identity | null> {
   const token = bearer(request);
@@ -61,10 +79,9 @@ export async function verifyIdentity(request: Request, config: Config, pool?: Po
     });
     const identity = identityFromPayload(payload as Record<string, unknown>, config.googleClientIds);
     if (!identity || typeof payload.exp !== "number" || !pool) return identity;
-    const fresh = await rememberToken(pool, token, payload.exp);
-    if (!fresh) return null;
-    const session = await signSession(await sessionKey(pool), identity, payload.exp, config.googleClientIds[0]);
-    keepSession(request, session);
+    if (!(await rememberSignedSession(request, token, identity, payload.exp, config.googleClientIds[0], pool))) {
+      return null;
+    }
     return identity;
   } catch {
     return null;

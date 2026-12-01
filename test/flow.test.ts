@@ -41,7 +41,7 @@ function png(): Buffer {
   ]);
 }
 
-function upload(token: string, consent = "true", origin?: string): Request {
+function upload(token: string, consent = "true", origin?: string, extra: Record<string, string> = {}): Request {
   const boundary = "----tgflow";
   const file = png();
   const body = Buffer.concat([
@@ -57,6 +57,7 @@ function upload(token: string, consent = "true", origin?: string): Request {
     "content-type": `multipart/form-data; boundary=${boundary}`,
   };
   if (origin) headers.origin = origin;
+  Object.assign(headers, extra);
   return new Request("http://localhost/template-generator/generate", {
     method: "POST",
     headers,
@@ -64,10 +65,11 @@ function upload(token: string, consent = "true", origin?: string): Request {
   });
 }
 
-function quotaRequest(token?: string, origin?: string): Request {
+function quotaRequest(token?: string, origin?: string, extra: Record<string, string> = {}): Request {
   const headers = new Headers();
   if (token) headers.set("authorization", `Bearer ${token}`);
   if (origin) headers.set("origin", origin);
+  for (const [key, value] of Object.entries(extra)) headers.set(key, value);
   return new Request("http://localhost/template-generator/quota", { headers });
 }
 
@@ -350,23 +352,32 @@ test("a developer is not limited and the role row cannot be deleted", async () =
 });
 
 test("a signed-in netlify preview user is not stopped by the personal daily limit", async () => {
-  const preview = "https://deploy-preview-1160--tradetrust-dev.netlify.app";
+  const preview = "deploy-preview-1160--tradetrust-dev.netlify.app";
+  const secret = "preview-proxy-secret";
+  const previewHeaders = { "x-forwarded-host": preview, "x-trusted-proxy": secret };
   const token = await sign("sub-preview");
   const ai: AiClient = {
     async generate() {
       return { ok: true, output, costUsd: 0.01 };
     },
   };
-  const app = appFor(pool, { aiEnabled: true, dailyAttempts: 1, spendCeilingUsd: 10, estimatedMaxCostUsd: 0.2 }, ai);
-  const first = await handleGenerate(upload(token, "true", preview), app);
-  const second = await handleGenerate(upload(token, "true", preview), app);
+  const app = appFor(
+    pool,
+    { aiEnabled: true, dailyAttempts: 1, spendCeilingUsd: 10, estimatedMaxCostUsd: 0.2, trustedProxySecret: secret },
+    ai,
+  );
+  const first = await handleGenerate(upload(token, "true", undefined, previewHeaders), app);
+  const second = await handleGenerate(upload(token, "true", undefined, previewHeaders), app);
   assert.equal(first.status, 200);
   assert.equal(second.status, 200);
-  const quota = await handleQuota(quotaRequest(token, preview), app);
+  const quota = await handleQuota(quotaRequest(token, undefined, previewHeaders), app);
   const body = await quota.json();
   assert.equal(body.unlimited, true);
   const kept = await pool.query("SELECT retained FROM users WHERE google_sub = 'sub-preview'");
   assert.equal(kept.rows[0].retained, false);
+  const spoof = await sign("sub-spoof");
+  assert.equal((await handleGenerate(upload(spoof, "true", `https://${preview}`), app)).status, 200);
+  assert.equal((await handleGenerate(upload(spoof, "true", `https://${preview}`), app)).status, 429);
   const production = await sign("sub-prod");
   assert.equal((await handleGenerate(upload(production), app)).status, 200);
   assert.equal((await handleGenerate(upload(production), app)).status, 429);

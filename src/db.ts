@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { parse } from "pg-connection-string";
 import { Pool, PoolConfig, PoolClient } from "pg";
 
 let pool: Pool | undefined;
@@ -18,17 +19,52 @@ function amazonRdsCa(): string {
   return rdsCa;
 }
 
+const TLS_REQUIRED = new Set(["require", "verify-ca", "verify-full"]);
+
+/** pg accepts `postgres://user:pass@/db`, which the WHATWG parser rejects. */
+function withoutSslQuery(databaseUrl: string): string {
+  const queryAt = databaseUrl.indexOf("?");
+  if (queryAt < 0) return databaseUrl;
+  const kept = databaseUrl
+    .slice(queryAt + 1)
+    .split("&")
+    .filter((part) => {
+      const key = decodeURIComponent(part.split("=", 1)[0] || "").toLowerCase();
+      return key !== "sslmode" && key !== "uselibpqcompat";
+    });
+  return kept.length ? `${databaseUrl.slice(0, queryAt)}?${kept.join("&")}` : databaseUrl.slice(0, queryAt);
+}
+
+function sslMode(databaseUrl: string): string {
+  const queryAt = databaseUrl.indexOf("?");
+  if (queryAt < 0) return "";
+  for (const part of databaseUrl.slice(queryAt + 1).split("&")) {
+    const [rawKey, rawValue = ""] = part.split("=");
+    if (decodeURIComponent(rawKey || "").toLowerCase() === "sslmode") return decodeURIComponent(rawValue).toLowerCase();
+  }
+  return "";
+}
+
+/** An empty host or a socket path is local. A host query parameter overrides the URL hostname. */
+function localPostgresHost(host: string | null | undefined): boolean {
+  const value = host ?? "";
+  if (!value) return true;
+  return value.split(",").every((part) => {
+    const name = part.trim().toLowerCase();
+    return !name || name === "localhost" || name === "127.0.0.1" || name.startsWith("/");
+  });
+}
+
 /** Drop sslmode from the URL and set TLS directly. pg warns when sslmode is require. */
 export function poolOptions(databaseUrl: string, onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME)): PoolConfig {
-  const url = new URL(databaseUrl);
-  url.searchParams.delete("sslmode");
-  url.searchParams.delete("uselibpqcompat");
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  const connectionString = withoutSslQuery(databaseUrl);
+  const local = localPostgresHost(parse(connectionString).host);
+  const requireTls = TLS_REQUIRED.has(sslMode(databaseUrl));
   return {
-    connectionString: url.toString(),
+    connectionString,
     max: onLambda ? 1 : 10,
     idleTimeoutMillis: onLambda ? 10_000 : undefined,
-    ssl: local ? undefined : { rejectUnauthorized: true, ca: amazonRdsCa() },
+    ssl: local && !requireTls ? undefined : { rejectUnauthorized: true, ca: amazonRdsCa() },
   };
 }
 
@@ -82,8 +118,16 @@ async function applyMigrations(client: PoolClient, directory: string, files: str
   await applyMigrations(client, directory, rest);
 }
 
+function releaseMigrationClient(client: PoolClient, unlockError: unknown): void {
+  if (unlockError instanceof Error) client.release(unlockError);
+  else if (unlockError) client.release(new Error("advisory unlock failed"));
+  else client.release();
+}
+
 export async function migrate(db: Pool, directory = path.join(process.cwd(), "migrations")): Promise<void> {
   const client = await db.connect();
+  let migrationError: unknown;
+  let unlockError: unknown;
   try {
     await client.query("SELECT pg_advisory_lock(184202)");
     await client.query(`
@@ -96,8 +140,17 @@ export async function migrate(db: Pool, directory = path.join(process.cwd(), "mi
       .filter((name) => name.endsWith(".sql"))
       .sort((left, right) => left.localeCompare(right));
     await applyMigrations(client, directory, files);
+  } catch (error) {
+    migrationError = error;
   } finally {
-    await client.query("SELECT pg_advisory_unlock(184202)");
-    client.release();
+    try {
+      await client.query("SELECT pg_advisory_unlock(184202)");
+    } catch (error) {
+      unlockError = error;
+    } finally {
+      releaseMigrationClient(client, unlockError);
+    }
   }
+  if (migrationError) throw migrationError;
+  if (unlockError) throw unlockError;
 }

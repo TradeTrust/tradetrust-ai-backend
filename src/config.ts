@@ -13,6 +13,7 @@ export type Config = {
   estimatedMaxCostUsd: number;
   staleHoldSeconds: number;
   corsOrigins: string[];
+  trustedProxySecret: string;
 };
 
 function list(value: string | undefined): string[] {
@@ -40,5 +41,6 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): Config {
     estimatedMaxCostUsd: Number(env.ESTIMATED_MAX_COST_USD || 0.2),
     staleHoldSeconds: Number(env.STALE_HOLD_SECONDS || 90),
     corsOrigins: list(env.CORS_ORIGINS || "http://localhost:3000"),
+    trustedProxySecret: env.TRUSTED_PROXY_SECRET || "",
   };
 }

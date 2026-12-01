@@ -1,7 +1,7 @@
 import { getConfig } from "./config";
 import { getPool } from "./db";
 import { createOpenRouterClient } from "./openrouter";
-import { App, handleAnonymise, route } from "./service";
+import { App, handleAnonymise, logServiceFailure, route } from "./service";
 
 type HeaderValue = string | undefined;
 
@@ -36,25 +36,25 @@ function result(response: Response, body: string): FunctionUrlResult {
 }
 
 export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResult> {
-  const method = event.requestContext?.http?.method || "GET";
-  const headers = new Headers();
-  for (const [key, value] of Object.entries(event.headers || {})) {
-    if (value) headers.set(key, value);
-  }
-  let body: Buffer | undefined;
-  if (method !== "GET" && method !== "HEAD" && event.body) {
-    body = event.isBase64Encoded ? Buffer.from(event.body, "base64") : Buffer.from(event.body);
-  }
-  const request = new Request(`https://api.local${event.rawPath || "/"}`, {
-    method,
-    headers,
-    body: body ? new Uint8Array(body) : undefined,
-  });
   try {
+    const method = event.requestContext?.http?.method || "GET";
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(event.headers || {})) {
+      if (value) headers.set(key, value);
+    }
+    let body: Buffer | undefined;
+    if (method !== "GET" && method !== "HEAD" && event.body) {
+      body = event.isBase64Encoded ? Buffer.from(event.body, "base64") : Buffer.from(event.body);
+    }
+    const request = new Request(`https://api.local${event.rawPath || "/"}`, {
+      method,
+      headers,
+      body: body ? new Uint8Array(body) : undefined,
+    });
     const response = await route(request, application());
     return result(response, await response.text());
-  } catch {
-    console.error(JSON.stringify({ event: "handler_failed" }));
+  } catch (error) {
+    logServiceFailure(error);
     return {
       statusCode: 500,
       headers: { "content-type": "application/json", "cache-control": "no-store" },

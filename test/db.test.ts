@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import test from "node:test";
-import { poolOptions } from "../src/db";
+import { Pool } from "pg";
+import { migrate, poolOptions } from "../src/db";
 
 test("a remote sslmode=require url keeps certificate checks and does not pass sslmode through", () => {
   const options = poolOptions(
@@ -21,4 +24,43 @@ test("the local database does not use tls", () => {
   );
   assert.equal(options.ssl, undefined);
   assert.equal(options.max, 10);
+});
+
+test("an empty-host unix socket url stays local", () => {
+  const options = poolOptions(
+    "postgres://template_generator:secret@/template_generator?host=/var/run/postgresql",
+    false,
+  );
+  assert.equal(options.ssl, undefined);
+  assert.match(String(options.connectionString), /@\//);
+  assert.match(String(options.connectionString), /host=\/var\/run\/postgresql/);
+});
+
+test("tls follows the host query parameter and an explicit sslmode", () => {
+  const overridden = poolOptions("postgres://user:pass@localhost:5432/db?host=db.example.com", false);
+  assert.equal(typeof overridden.ssl, "object");
+  const local = poolOptions("postgres://user:pass@db.example.com:5432/db?host=127.0.0.1", false);
+  assert.equal(local.ssl, undefined);
+  const required = poolOptions("postgres://user:pass@localhost:5432/db?sslmode=require", false);
+  assert.equal(typeof required.ssl, "object");
+  assert.equal(String(required.connectionString).includes("sslmode"), false);
+});
+
+test("an unlock failure destroys the client and keeps the migration error", async () => {
+  const directory = mkdtempSync(`${tmpdir()}/migrations-`);
+  let released: Error | boolean | undefined;
+  const client = {
+    query: async (sql: string) => {
+      if (sql.includes("CREATE TABLE")) throw new Error("migration failed");
+      if (sql.includes("pg_advisory_unlock")) throw new Error("unlock failed");
+      return { rowCount: 1, rows: [] };
+    },
+    release(error?: Error | boolean) {
+      released = error;
+    },
+  };
+  const pool = { connect: async () => client } as unknown as Pool;
+  await assert.rejects(() => migrate(pool, directory), /migration failed/);
+  assert.equal(released instanceof Error, true);
+  assert.match(released instanceof Error ? released.message : "", /unlock failed/);
 });
