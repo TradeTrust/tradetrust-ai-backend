@@ -3,6 +3,7 @@ import { AiClient, AiResult } from "./ai";
 import { Identity, issuedSession, verifyIdentity } from "./auth";
 import { Config } from "./config";
 import { withClient } from "./db";
+import { fromNetlifyPreview } from "./preview";
 import { nextSgtMidnight, sgtDay } from "./sgt";
 import { prepareUpload } from "./upload/prepareUpload";
 import {
@@ -68,8 +69,9 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
   return withClient(app.pool, async (client) => {
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
-    const unlimited = developerAccess(rules, identity);
-    if (unlimited) await retainDeveloper(client, userId);
+    const developer = developerAccess(rules, identity);
+    const preview = fromNetlifyPreview(request);
+    if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const snapshot = await usageSnapshot(client, {
       userId,
@@ -78,12 +80,13 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
       ceiling: app.config.spendCeilingUsd,
       creditExhausted: app.config.aiCreditExhausted,
       staleHoldSeconds: app.config.staleHoldSeconds,
-      unlimited,
+      unlimited: developer,
+      skipUserLimit: preview,
     });
     log("quota", { userId });
     return json(200, {
       attemptsRemaining: snapshot.attemptsRemaining,
-      unlimited,
+      unlimited: developer || preview,
       limit,
       resetsAt: nextSgtMidnight(),
       serviceAvailable: snapshot.serviceAvailable,
@@ -140,8 +143,9 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
   const reserved = await withClient(app.pool, async (client) => {
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
-    const unlimited = developerAccess(rules, identity);
-    if (unlimited) await retainDeveloper(client, userId);
+    const developer = developerAccess(rules, identity);
+    const preview = fromNetlifyPreview(request);
+    if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const reservation = await reserveAttempt(client, {
       userId,
@@ -150,9 +154,10 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
       estimate: app.config.estimatedMaxCostUsd,
       ceiling: app.config.spendCeilingUsd,
       staleHoldSeconds: app.config.staleHoldSeconds,
-      unlimited,
+      unlimited: developer,
+      skipUserLimit: preview,
     });
-    return { userId, limit, unlimited, reservation };
+    return { userId, limit, unlimited: developer || preview, reservation };
   });
   if (!reserved.reservation.ok) {
     log("reserve_rejected", { userId: reserved.userId, code: reserved.reservation.code });

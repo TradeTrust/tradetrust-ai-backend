@@ -66,12 +66,17 @@ test("a value stays on its own field when later boxes use different labels", () 
   assert.equal(output.credentialSubject.overallGrade.value, "A");
   assert.equal(output.credentialSubject.rank.value, "4");
   assert.equal(output.credentialSubject.sub1TotalMarks.value, "100");
-  assert.equal("principalSignature" in output.credentialSubject, false);
-  assert.equal(output.template.includes("<img"), false);
+  assert.deepEqual(output.credentialSubject.principalSignature, { key: "Principal Signature", value: "" });
+  assert.match(output.template, /<img[^>]*data-field="principalSignature"/);
   assert.match(SYSTEM_PROMPT, /Never replace a row/);
   assert.match(SYSTEM_PROMPT, /blank line is text/);
   assert.match(SYSTEM_PROMPT, /data-field names and the credentialSubject names are the same set/);
   assert.match(SYSTEM_PROMPT, /footer or summary cell/);
+  assert.match(SYSTEM_PROMPT, /character for character/);
+  assert.match(SYSTEM_PROMPT, /A URL printed on the page is a fact/);
+  assert.match(SYSTEM_PROMPT, /label printed underneath/);
+  assert.match(SYSTEM_PROMPT, /re-read the page/);
+  assert.doesNotMatch(SYSTEM_PROMPT, /Keep short values/);
 });
 
 test("an html field missing from the credential subject is added to the subject and the context", () => {
@@ -234,6 +239,9 @@ test("a signature image is kept only as a base64 data URL", () => {
   assert.match(SYSTEM_PROMPT, /Do not write base64/);
   assert.match(SYSTEM_PROMPT, /Do not assign the page a document category/);
   assert.match(SYSTEM_PROMPT, /SAMPLE stamp/);
+  assert.match(SYSTEM_PROMPT, /words inside a seal/);
+  assert.match(SYSTEM_PROMPT, /secured-by seal/);
+  assert.match(SYSTEM_PROMPT, /data-box around the whole mark/);
   assert.doesNotMatch(SYSTEM_PROMPT, /Issued in/);
 });
 

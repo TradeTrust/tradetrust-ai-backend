@@ -2,6 +2,7 @@ import http from "node:http";
 import { getConfig } from "./config";
 import { getPool, migrate } from "./db";
 import { createOpenRouterClient } from "./openrouter";
+import { netlifyPreviewHost } from "./preview";
 import { App, route } from "./service";
 import { MAX_REQUEST_BYTES } from "./upload/limits";
 
@@ -17,7 +18,7 @@ function headersFrom(incoming: http.IncomingHttpHeaders): Headers {
 export function createServer(app: App): http.Server {
   return http.createServer(async (req, res) => {
     const origin = req.headers.origin;
-    const allowOrigin = origin && app.config.corsOrigins.includes(origin) ? origin : "";
+    const allowOrigin = origin && (app.config.corsOrigins.includes(origin) || netlifyPreviewHost(origin)) ? origin : "";
     if (allowOrigin) {
       res.setHeader("access-control-allow-origin", allowOrigin);
       res.setHeader("access-control-allow-headers", "authorization, content-type");
