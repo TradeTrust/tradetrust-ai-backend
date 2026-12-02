@@ -24,6 +24,13 @@ test("only a proxy-validated netlify deploy preview skips the personal daily lim
   });
   assert.equal(fromNetlifyPreview(browser, secret), false);
   assert.equal(fromNetlifyPreview(forwarded), false);
+  const preservedClientHost = new Request("http://localhost/template-generator/quota", {
+    headers: {
+      "x-forwarded-host": `${previewHost}, dev.tradetrust.io`,
+      "x-trusted-proxy": secret,
+    },
+  });
+  assert.equal(fromNetlifyPreview(preservedClientHost, secret), false);
   const production = new Request("http://localhost/template-generator/quota", {
     headers: { "x-forwarded-host": "dev.tradetrust.io", "x-trusted-proxy": secret },
   });

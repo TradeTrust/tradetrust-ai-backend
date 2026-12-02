@@ -27,11 +27,14 @@ export function netlifyPreviewHost(value: string): boolean {
 }
 
 /**
- * True when a configured trusted proxy vouches for a Netlify deploy-preview host.
- * Origin, Referer, and an unvalidated X-Forwarded-Host do not grant the preview exemption.
+ * True when a configured trusted proxy replaced X-Forwarded-Host with one deploy-preview host.
+ * Origin, Referer, and a list that still contains a client-supplied host do not qualify.
  */
 export function fromNetlifyPreview(request: Request, proxySecret = ""): boolean {
   if (!sameSecret(request.headers.get("x-trusted-proxy") || "", proxySecret)) return false;
-  const forwarded = request.headers.get("x-forwarded-host") || "";
-  return forwarded.split(",").some((part) => netlifyPreviewHost(part));
+  const forwarded = (request.headers.get("x-forwarded-host") || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return forwarded.length === 1 && netlifyPreviewHost(forwarded[0]);
 }
