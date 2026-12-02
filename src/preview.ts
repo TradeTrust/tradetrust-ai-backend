@@ -26,24 +26,12 @@ export function netlifyPreviewHost(value: string): boolean {
   return PREVIEW_HOST.test(host.split(":")[0]);
 }
 
-function anyPreviewHost(values: Array<string | null>): boolean {
-  return values.some((value) =>
-    (value || "")
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .some((part) => netlifyPreviewHost(part)),
-  );
-}
-
 /**
- * A deploy preview is unlimited in two cases:
- * the browser calls the API from a deploy-preview page (Origin or Referer),
- * or a trusted proxy forwards that host with the shared secret.
- * An X-Forwarded-Host on its own is not enough.
+ * True when a configured trusted proxy vouches for a Netlify deploy-preview host.
+ * Origin, Referer, and an unvalidated X-Forwarded-Host do not grant the preview exemption.
  */
 export function fromNetlifyPreview(request: Request, proxySecret = ""): boolean {
-  const trusted = sameSecret(request.headers.get("x-trusted-proxy") || "", proxySecret);
-  if (trusted && anyPreviewHost([request.headers.get("x-forwarded-host")])) return true;
-  return anyPreviewHost([request.headers.get("origin"), request.headers.get("referer")]);
+  if (!sameSecret(request.headers.get("x-trusted-proxy") || "", proxySecret)) return false;
+  const forwarded = request.headers.get("x-forwarded-host") || "";
+  return forwarded.split(",").some((part) => netlifyPreviewHost(part));
 }

@@ -375,12 +375,9 @@ test("a signed-in netlify preview user is not stopped by the personal daily limi
   assert.equal(body.unlimited, true);
   const kept = await pool.query("SELECT retained FROM users WHERE google_sub = 'sub-preview'");
   assert.equal(kept.rows[0].retained, false);
-  const browser = await sign("sub-browser");
-  const previewOrigin = `https://${preview}`;
-  assert.equal((await handleGenerate(upload(browser, "true", previewOrigin), app)).status, 200);
-  assert.equal((await handleGenerate(upload(browser, "true", previewOrigin), app)).status, 200);
-  const browserQuota = await handleQuota(quotaRequest(browser, previewOrigin), app);
-  assert.equal((await browserQuota.json()).unlimited, true);
+  const spoof = await sign("sub-spoof");
+  assert.equal((await handleGenerate(upload(spoof, "true", `https://${preview}`), app)).status, 200);
+  assert.equal((await handleGenerate(upload(spoof, "true", `https://${preview}`), app)).status, 429);
   const production = await sign("sub-prod");
   assert.equal((await handleGenerate(upload(production), app)).status, 200);
   assert.equal((await handleGenerate(upload(production), app)).status, 429);
