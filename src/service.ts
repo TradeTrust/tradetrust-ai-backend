@@ -149,7 +149,11 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     log("upload_rejected", { code: prepared.code });
     return error(prepared.code);
   }
-  await withClient(app.pool, (client) => findOrCreateUser(client, identity));
+  await withClient(app.pool, async (client) => {
+    const userId = await findOrCreateUser(client, identity);
+    const rules = await loadRules(client);
+    if (developerAccess(rules, identity)) await retainDeveloper(client, userId);
+  });
   if (app.config.aiCreditExhausted) return error("CREDIT_EXHAUSTED");
   if (!app.config.aiEnabled || !app.ai) return error("SERVICE_DOWN");
 
@@ -157,7 +161,6 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
     const developer = developerAccess(rules, identity);
-    if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const reservation = await reserveAttempt(client, {
       userId,

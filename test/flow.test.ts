@@ -329,6 +329,12 @@ test("a developer is not limited and the role row cannot be deleted", async () =
       return { ok: true, output, costUsd: 0.5 };
     },
   };
+  const blocked = await handleGenerate(upload(token), appFor(pool, { aiEnabled: false }));
+  assert.equal(blocked.status, 503);
+  const retainedEarly = await pool.query("SELECT retained FROM users WHERE google_sub = 'sub-dev'");
+  assert.equal(retainedEarly.rows[0].retained, true);
+  const none = await pool.query("SELECT count(*)::int AS n FROM generations");
+  assert.equal(none.rows[0].n, 0);
   const app = appFor(pool, { aiEnabled: true, dailyAttempts: 1, spendCeilingUsd: 0.2, estimatedMaxCostUsd: 0.2 }, ai);
   const first = await handleGenerate(upload(token), app);
   const second = await handleGenerate(upload(token), app);

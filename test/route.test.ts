@@ -11,6 +11,14 @@ process.env.GOOGLE_CLIENT_ID = "test-client";
 process.env.ALLOW_TEST_TOKENS = "true";
 process.env.TEST_TOKEN_KEY = "test-key-test-key-test-key";
 
+test("an empty attempt cap uses the fallback and zero stays zero", () => {
+  assert.equal(getConfig({ DAILY_ATTEMPTS: "" }).dailyAttempts, 3);
+  assert.equal(getConfig({}).dailyAttempts, 3);
+  assert.equal(getConfig({ DAILY_ATTEMPTS: "0" }).dailyAttempts, 0);
+  assert.equal(getConfig({ DAILY_ATTEMPTS: "-1" }).dailyAttempts, 3);
+  assert.equal(getConfig({ DAILY_ATTEMPTS: "nope" }).dailyAttempts, 3);
+});
+
 test("a successful response still carries an issued session", async () => {
   const request = new Request("http://localhost/health");
   keepSession(request, "issued-session");
