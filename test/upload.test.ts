@@ -33,47 +33,61 @@ function png(): Buffer {
   ihdr.writeUInt32BE(1, 0);
   ihdr.writeUInt32BE(1, 4);
   ihdr[8] = 8;
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 test("a renamed file is rejected from its magic bytes and consent must be the exact string", async () => {
-  const renamed = await prepareUpload(multipart([
-    { name: "consent", value: "true" },
-    { name: "file", filename: "scan.pdf", type: "application/pdf", value: Buffer.from("GIF89a") },
-  ]));
+  const renamed = await prepareUpload(
+    multipart([
+      { name: "consent", value: "true" },
+      { name: "file", filename: "scan.pdf", type: "application/pdf", value: Buffer.from("GIF89a") },
+    ]),
+  );
   assert.equal(renamed.ok, false);
   if (!renamed.ok) assert.equal(renamed.code, "INVALID_FILE_TYPE");
 
-  const consent = await prepareUpload(multipart([
-    { name: "consent", value: "True" },
-    { name: "file", filename: "scan.png", type: "image/png", value: png() },
-  ]));
+  const consent = await prepareUpload(
+    multipart([
+      { name: "consent", value: "True" },
+      { name: "file", filename: "scan.png", type: "image/png", value: png() },
+    ]),
+  );
   assert.equal(consent.ok, false);
   if (!consent.ok) assert.equal(consent.code, "CONSENT_REQUIRED");
 });
 
 test("an unreadable PDF is rejected and a readable PNG is accepted", async () => {
-  const broken = await prepareUpload(multipart([
-    { name: "consent", value: "true" },
-    { name: "file", filename: "broken.pdf", type: "application/pdf", value: Buffer.from("%PDF-1.4\nnot a pdf") },
-  ]));
+  const broken = await prepareUpload(
+    multipart([
+      { name: "consent", value: "true" },
+      { name: "file", filename: "broken.pdf", type: "application/pdf", value: Buffer.from("%PDF-1.4\nnot a pdf") },
+    ]),
+  );
   assert.equal(broken.ok, false);
   if (!broken.ok) assert.equal(broken.code, "UNREADABLE_FILE");
 
-  const accepted = await prepareUpload(multipart([
-    { name: "consent", value: "true" },
-    { name: "file", filename: "scan.exe", type: "application/octet-stream", value: png() },
-  ]));
+  const accepted = await prepareUpload(
+    multipart([
+      { name: "consent", value: "true" },
+      { name: "file", filename: "scan.exe", type: "application/octet-stream", value: png() },
+    ]),
+  );
   assert.equal(accepted.ok, true);
   if (accepted.ok) assert.equal(accepted.file.mediaType, "image/png");
 });
 
 test("a PDF over 4 MB is rejected before it is parsed", async () => {
   const tooBig = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(4 * 1024 * 1024)]);
-  const result = await prepareUpload(multipart([
-    { name: "consent", value: "true" },
-    { name: "file", filename: "large.pdf", type: "application/pdf", value: tooBig },
-  ]));
+  const result = await prepareUpload(
+    multipart([
+      { name: "consent", value: "true" },
+      { name: "file", filename: "large.pdf", type: "application/pdf", value: tooBig },
+    ]),
+  );
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.code, "FILE_TOO_LARGE");
 });
@@ -82,9 +96,11 @@ test("active PDF actions are removed", async () => {
   const document = await PDFDocument.create();
   document.addPage();
   const saved = Buffer.from(await document.save());
-  const result = await prepareUpload(multipart([
-    { name: "consent", value: "true" },
-    { name: "file", filename: "clean.pdf", type: "application/pdf", value: saved },
-  ]));
+  const result = await prepareUpload(
+    multipart([
+      { name: "consent", value: "true" },
+      { name: "file", filename: "clean.pdf", type: "application/pdf", value: saved },
+    ]),
+  );
   assert.equal(result.ok, true);
 });

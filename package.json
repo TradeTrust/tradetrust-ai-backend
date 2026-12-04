@@ -1,5 +1,5 @@
 {
-  "name": "trustvc-ai-functions",
+  "name": "tradetrust-ai-functions",
   "version": "0.1.0",
   "private": true,
   "description": "TradeTrust AI Template Generator API. Usage database, sign-in, upload checks and attempt accounting. The model call is not wired yet.",
@@ -8,16 +8,22 @@
   },
   "scripts": {
     "dev": "tsx --env-file=.env src/server.ts",
-    "build": "tsc && mkdir -p dist/upload && cp src/upload/*.js dist/upload/",
+    "build": "tsc && mkdir -p dist/upload dist/certs && cp src/upload/*.js dist/upload/ && cp certs/global-bundle.pem dist/certs/",
     "package:lambda": "npm run build && rm -rf .lambda && mkdir -p .lambda && cp -r dist/. .lambda/ && cp package.json package-lock.json .lambda/ && npm ci --omit=dev --prefix .lambda",
     "start": "node --env-file=.env dist/server.js",
     "migrate": "tsx --env-file=.env src/migrate.ts",
     "db:up": "docker compose up -d --wait postgres",
-    "test": "node --import tsx --test test/*.test.ts"
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check-types": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "ci": "npm run lint && npm run format:check && npm run check-types && npm run db:up && npm run test"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.0",
-    "jose": "^6.1.0",
+    "jose": "^5.10.0",
     "jsqr": "^1.4.0",
     "openai": "^5.23.2",
     "pdf-lib": "^1.17.1",
@@ -26,10 +32,15 @@
     "unpdf": "^1.9.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.15.30",
     "@types/pg": "^8.15.4",
     "@types/qrcode": "^1.5.6",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "prettier": "^3.10.1",
     "tsx": "^4.20.3",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.74.0"
   }
 }
