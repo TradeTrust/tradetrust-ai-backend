@@ -11,7 +11,7 @@ import { sgtDay } from "../src/sgt";
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL =
   process.env.DATABASE_URL || "postgres://template_generator:template_generator@localhost:54329/template_generator";
-process.env.GOOGLE_CLIENT_IDS = "test-client";
+process.env.GOOGLE_CLIENT_ID = "test-client";
 process.env.ALLOW_TEST_TOKENS = "true";
 process.env.TEST_TOKEN_KEY = "test-key-test-key-test-key";
 process.env.AI_ENABLED = "false";
@@ -351,7 +351,7 @@ test("a developer is not limited and the role row cannot be deleted", async () =
   );
 });
 
-test("a signed-in netlify preview user is not stopped by the personal daily limit", async () => {
+test("a signed-in netlify preview user uses the same daily cap", async () => {
   const preview = "deploy-preview-1160--tradetrust-dev.netlify.app";
   const secret = "preview-proxy-secret";
   const previewHeaders = { "x-forwarded-host": preview, "x-trusted-proxy": secret };
@@ -363,16 +363,24 @@ test("a signed-in netlify preview user is not stopped by the personal daily limi
   };
   const app = appFor(
     pool,
-    { aiEnabled: true, dailyAttempts: 1, spendCeilingUsd: 10, estimatedMaxCostUsd: 0.2, trustedProxySecret: secret },
+    {
+      aiEnabled: true,
+      dailyAttempts: 1,
+      spendCeilingUsd: 10,
+      estimatedMaxCostUsd: 0.2,
+      trustedProxySecret: secret,
+    },
     ai,
   );
   const first = await handleGenerate(upload(token, "true", undefined, previewHeaders), app);
   const second = await handleGenerate(upload(token, "true", undefined, previewHeaders), app);
   assert.equal(first.status, 200);
-  assert.equal(second.status, 200);
+  assert.equal(second.status, 429);
   const quota = await handleQuota(quotaRequest(token, undefined, previewHeaders), app);
   const body = await quota.json();
-  assert.equal(body.unlimited, true);
+  assert.equal(body.unlimited, false);
+  assert.equal(body.limit, 1);
+  assert.equal(body.attemptsRemaining, 0);
   const kept = await pool.query("SELECT retained FROM users WHERE google_sub = 'sub-preview'");
   assert.equal(kept.rows[0].retained, false);
   const spoof = await sign("sub-spoof");

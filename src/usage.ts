@@ -79,7 +79,6 @@ export async function reserveAttempt(
     ceiling: number;
     staleHoldSeconds: number;
     unlimited: boolean;
-    skipUserLimit?: boolean;
   },
 ): Promise<{ ok: true; generationId: string } | { ok: false; code: "RATE_LIMITED" | "DAILY_LIMIT_REACHED" }> {
   await client.query("BEGIN");
@@ -88,7 +87,7 @@ export async function reserveAttempt(
     await sweepStaleHolds(client, input.staleHoldSeconds);
     await client.query("SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE", [input.userId]);
     const used = await attemptsUsed(client, input.userId, input.day);
-    if (!input.unlimited && !input.skipUserLimit && used >= input.limit) {
+    if (!input.unlimited && used >= input.limit) {
       await client.query("ROLLBACK");
       return { ok: false, code: "RATE_LIMITED" };
     }
@@ -144,7 +143,6 @@ export async function usageSnapshot(
     creditExhausted: boolean;
     staleHoldSeconds: number;
     unlimited: boolean;
-    skipUserLimit?: boolean;
   },
 ): Promise<{ attemptsRemaining: number; serviceAvailable: boolean; unavailableReason: UnavailableReason }> {
   await client.query("BEGIN");
@@ -163,7 +161,7 @@ export async function usageSnapshot(
   if (ceilingReached) unavailableReason = "DAILY_LIMIT_REACHED";
   else if (input.creditExhausted) unavailableReason = "CREDIT_EXHAUSTED";
   return {
-    attemptsRemaining: input.unlimited || input.skipUserLimit ? 1 : Math.max(0, input.limit - used),
+    attemptsRemaining: input.unlimited ? 1 : Math.max(0, input.limit - used),
     serviceAvailable: unavailableReason === null,
     unavailableReason,
   };

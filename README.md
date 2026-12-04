@@ -31,7 +31,7 @@ Copy the values in `.env.example`. Leave `OPENROUTER_API_KEY` empty in that file
 | ------------------------- | --------------------------------------------------- |
 | `DATABASE_URL`            | Postgres connection string                          |
 | `PORT`                    | HTTP port, `8080` locally                           |
-| `GOOGLE_CLIENT_IDS`       | Comma-separated Google OAuth web client IDs         |
+| `GOOGLE_CLIENT_ID`        | One Google OAuth web client ID                      |
 | `ALLOW_TEST_TOKENS`       | Dev and CI only. Ignored when `NODE_ENV=production` |
 | `AI_ENABLED`              | Send uploads to OpenRouter when `true`              |
 | `OPENROUTER_MODEL`        | Model id, `z-ai/glm-5.3-flash`                      |
@@ -75,7 +75,7 @@ npm test
 
 `src/lambda.ts` exports `handler` and `anonymise`. `handler` is the Function URL for `GET /health`, `GET /template-generator/quota`, and `POST /template-generator/generate`. The function timeout is 90 seconds. `anonymise` runs at 00:30 SGT and does not call the model.
 
-`npm run package:lambda` compiles the server and installs production dependencies into `.lambda`. Build that package on Linux. `@napi-rs/canvas` needs the Linux x64 binary, so a package built on macOS will not run in Lambda. `.github/workflows/deploy.yml` builds it on Ubuntu and deploys with SAM. A push to `dev` deploys `tradetrust-ai-backend-dev`. A manual run from `main` deploys `tradetrust-ai-backend-prod`. The database must be reachable from the function. Each warm container keeps one Postgres connection and closes it after 10 seconds idle. The API function is capped at 40 concurrent executions and the nightly job at 1, so a spike stays under the connection limit of a `db.t4g.micro`. Set `idle_in_transaction_session_timeout` to `10000` on the RDS parameter group as well. The function also sets that limit on each connection.
+`npm run package:lambda` compiles the server and installs production dependencies into `.lambda`. Build that package on Linux. `@napi-rs/canvas` needs the Linux x64 binary, so a package built on macOS will not run in Lambda. `.github/workflows/deploy.yml` builds it on Ubuntu and deploys the dev stack with SAM. A push to `dev` deploys `tradetrust-ai-backend-dev` with 50 attempts per user per day and `https://dev.tradetrust.io` as the only browser origin. A push to `main` runs `.github/workflows/deploy-prod.yml` and deploys `tradetrust-ai-backend-prod` with 3 attempts per user per day and `https://ref.tradetrust.io` as the only browser origin. A manual run deploys only when that workflow is started from its own branch. The database must be reachable from the function. Each warm container keeps one Postgres connection and closes it after 10 seconds idle. The API function is capped at 40 concurrent executions and the nightly job at 1, so a spike stays under the connection limit of a `db.t4g.micro`. Set `idle_in_transaction_session_timeout` to `10000` on the RDS parameter group as well. The function also sets that limit on each connection.
 
 ```bash
 npm run package:lambda

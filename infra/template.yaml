@@ -6,7 +6,7 @@ Parameters:
   DatabaseUrl:
     Type: String
     NoEcho: true
-  GoogleClientIds:
+  GoogleClientId:
     Type: String
   OpenRouterApiKey:
     Type: String
@@ -54,7 +54,7 @@ Globals:
       Variables:
         NODE_ENV: production
         DATABASE_URL: !Ref DatabaseUrl
-        GOOGLE_CLIENT_IDS: !Ref GoogleClientIds
+        GOOGLE_CLIENT_ID: !Ref GoogleClientId
         OPENROUTER_API_KEY: !Ref OpenRouterApiKey
         OPENROUTER_MODEL: !Ref OpenRouterModel
         AI_ENABLED: !Ref AiEnabled

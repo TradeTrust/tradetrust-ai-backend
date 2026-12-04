@@ -1,7 +1,7 @@
 export type Config = {
   databaseUrl: string;
   port: number;
-  googleClientIds: string[];
+  googleClientId: string;
   allowTestTokens: boolean;
   testTokenKey: string;
   aiEnabled: boolean;
@@ -23,20 +23,25 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function attempts(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 export function getConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === "production";
   return {
     databaseUrl:
       env.DATABASE_URL || "postgres://template_generator:template_generator@localhost:54329/template_generator",
     port: Number(env.PORT || 8080),
-    googleClientIds: list(env.GOOGLE_CLIENT_IDS),
+    googleClientId: (env.GOOGLE_CLIENT_ID || "").trim(),
     allowTestTokens: !production && env.ALLOW_TEST_TOKENS === "true" && Boolean(env.TEST_TOKEN_KEY),
     testTokenKey: production ? "" : env.TEST_TOKEN_KEY || "",
     openRouterApiKey: env.OPENROUTER_API_KEY || "",
     openRouterModel: env.OPENROUTER_MODEL || "",
     aiEnabled: env.AI_ENABLED === "true" && Boolean(env.OPENROUTER_API_KEY) && Boolean(env.OPENROUTER_MODEL),
     aiCreditExhausted: env.AI_CREDIT_EXHAUSTED === "true",
-    dailyAttempts: Number(env.DAILY_ATTEMPTS || 3),
+    dailyAttempts: attempts(env.DAILY_ATTEMPTS, 3),
     spendCeilingUsd: Number(env.DAILY_SPEND_CEILING_USD || 10),
     estimatedMaxCostUsd: Number(env.ESTIMATED_MAX_COST_USD || 0.2),
     staleHoldSeconds: Number(env.STALE_HOLD_SECONDS || 90),

@@ -75,12 +75,12 @@ export async function signSession(key: Uint8Array, identity: Identity, exp: numb
 export async function verifySession(
   token: string,
   key: Uint8Array,
-  clientIds: string[],
+  clientId: string,
 ): Promise<Record<string, unknown> | null> {
   const { payload } = await jwtVerify(token, key, {
     algorithms: ["HS256"],
     issuer: SESSION_ISSUER,
-    audience: clientIds,
+    audience: clientId,
   });
   return payload as Record<string, unknown>;
 }

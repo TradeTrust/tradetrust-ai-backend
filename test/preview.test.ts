@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fromNetlifyPreview, netlifyPreviewHost } from "../src/preview";
 
-test("only a proxy-validated netlify deploy preview skips the personal daily limit", () => {
+test("only a proxy-validated netlify deploy preview host is recognised", () => {
   assert.equal(netlifyPreviewHost("https://deploy-preview-1160--tradetrust-dev.netlify.app"), true);
   assert.equal(netlifyPreviewHost("deploy-preview-9--tradetrust-dev.netlify.app"), true);
   assert.equal(netlifyPreviewHost("https://dev.tradetrust.io"), false);

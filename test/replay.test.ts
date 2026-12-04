@@ -8,7 +8,7 @@ import { route } from "../src/service";
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL =
   process.env.DATABASE_URL || "postgres://template_generator:template_generator@localhost:54329/template_generator";
-process.env.GOOGLE_CLIENT_IDS = "test-client";
+process.env.GOOGLE_CLIENT_ID = "test-client";
 process.env.ALLOW_TEST_TOKENS = "true";
 process.env.TEST_TOKEN_KEY = "test-key-test-key-test-key";
 process.env.AI_ENABLED = "false";

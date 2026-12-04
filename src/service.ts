@@ -3,7 +3,6 @@ import { AiClient, AiResult } from "./ai";
 import { Identity, issuedSession, verifyIdentity } from "./auth";
 import { Config } from "./config";
 import { withClient } from "./db";
-import { fromNetlifyPreview } from "./preview";
 import { nextSgtMidnight, sgtDay } from "./sgt";
 import { prepareUpload } from "./upload/prepareUpload";
 import {
@@ -86,7 +85,6 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
     const developer = developerAccess(rules, identity);
-    const preview = fromNetlifyPreview(request, app.config.trustedProxySecret);
     if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const snapshot = await usageSnapshot(client, {
@@ -97,12 +95,11 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
       creditExhausted: app.config.aiCreditExhausted,
       staleHoldSeconds: app.config.staleHoldSeconds,
       unlimited: developer,
-      skipUserLimit: preview,
     });
     log("quota", { userId });
     return json(200, {
       attemptsRemaining: snapshot.attemptsRemaining,
-      unlimited: developer || preview,
+      unlimited: developer,
       limit,
       resetsAt: nextSgtMidnight(),
       serviceAvailable: snapshot.serviceAvailable,
@@ -160,7 +157,6 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
     const developer = developerAccess(rules, identity);
-    const preview = fromNetlifyPreview(request, app.config.trustedProxySecret);
     if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const reservation = await reserveAttempt(client, {
@@ -171,9 +167,8 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
       ceiling: app.config.spendCeilingUsd,
       staleHoldSeconds: app.config.staleHoldSeconds,
       unlimited: developer,
-      skipUserLimit: preview,
     });
-    return { userId, limit, unlimited: developer || preview, reservation };
+    return { userId, limit, unlimited: developer, reservation };
   });
   if (!reserved.reservation.ok) {
     log("reserve_rejected", { userId: reserved.userId, code: reserved.reservation.code });

@@ -19,13 +19,13 @@ function bearer(request: Request): string | null {
   return match ? match[1] : null;
 }
 
-function identityFromPayload(payload: Record<string, unknown>, clientIds: string[]): Identity | null {
+function identityFromPayload(payload: Record<string, unknown>, clientId: string): Identity | null {
   const sub = typeof payload.sub === "string" ? payload.sub : "";
   const email = typeof payload.email === "string" ? payload.email : "";
   const verified = payload.email_verified === true || payload.email_verified === "true";
   const audience = payload.aud;
   const audiences = Array.isArray(audience) ? audience : [audience];
-  const audienceOk = clientIds.length === 0 || audiences.some((value) => clientIds.includes(String(value)));
+  const audienceOk = audiences.some((value) => String(value) === clientId);
   if (!verified || !audienceOk || !email || !/^[\x21-\x7E]{1,255}$/.test(sub)) return null;
   const hd = typeof payload.hd === "string" ? payload.hd : undefined;
   return { sub, email, hd };
@@ -52,34 +52,34 @@ export async function rememberSignedSession(
 /** Verifies a Google ID token. Dev and CI may also accept an HS256 test token. A Google token is accepted once; the response carries a session token for the rest of its lifetime. */
 export async function verifyIdentity(request: Request, config: Config, pool?: Pool): Promise<Identity | null> {
   const token = bearer(request);
-  if (!token || config.googleClientIds.length === 0) return null;
+  if (!token || !config.googleClientId) return null;
   try {
     const header = decodeProtectedHeader(token);
     if (header.alg === "HS256") {
       const issuer = decodeJwt(token).iss;
       if (issuer === SESSION_ISSUER) {
         if (!pool) return null;
-        const payload = await verifySession(token, await sessionKey(pool), config.googleClientIds);
-        return payload ? identityFromPayload(payload, config.googleClientIds) : null;
+        const payload = await verifySession(token, await sessionKey(pool), config.googleClientId);
+        return payload ? identityFromPayload(payload, config.googleClientId) : null;
       }
       if (config.allowTestTokens) {
         const { payload } = await jwtVerify(token, new TextEncoder().encode(config.testTokenKey), {
           algorithms: ["HS256"],
           issuer: ["https://accounts.google.com", "accounts.google.com"],
-          audience: config.googleClientIds,
+          audience: config.googleClientId,
         });
-        return identityFromPayload(payload as Record<string, unknown>, config.googleClientIds);
+        return identityFromPayload(payload as Record<string, unknown>, config.googleClientId);
       }
       return null;
     }
     const { payload } = await jwtVerify(token, googleKeys, {
       algorithms: ["RS256"],
       issuer: ["https://accounts.google.com", "accounts.google.com"],
-      audience: config.googleClientIds,
+      audience: config.googleClientId,
     });
-    const identity = identityFromPayload(payload as Record<string, unknown>, config.googleClientIds);
+    const identity = identityFromPayload(payload as Record<string, unknown>, config.googleClientId);
     if (!identity || typeof payload.exp !== "number" || !pool) return identity;
-    if (!(await rememberSignedSession(request, token, identity, payload.exp, config.googleClientIds[0], pool))) {
+    if (!(await rememberSignedSession(request, token, identity, payload.exp, config.googleClientId, pool))) {
       return null;
     }
     return identity;

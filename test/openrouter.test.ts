@@ -184,7 +184,7 @@ test("the context JSON defines each field and the request is images only", () =>
   const request = modelRequest([{ mime: "image/png", bytes: Buffer.from("png") }], 8000, "z-ai/glm-5.3-flash");
   assert.equal(request.model, "z-ai/glm-5.3-flash");
   assert.equal(request.provider.data_collection, "deny");
-  assert.equal(request.reasoning.effort, "minimal");
+  assert.deepEqual(request.reasoning, { effort: "minimal" });
   assert.equal(request.messages.length, 2);
   assert.equal(request.messages[0].content, SYSTEM_PROMPT);
   assert.match(SYSTEM_PROMPT, /Task lock/);
@@ -242,6 +242,14 @@ test("a signature image is kept only as a base64 data URL", () => {
   assert.match(SYSTEM_PROMPT, /words inside a seal/);
   assert.match(SYSTEM_PROMPT, /secured-by seal/);
   assert.match(SYSTEM_PROMPT, /data-box around the whole mark/);
+  assert.match(SYSTEM_PROMPT, /paper width/);
+  assert.match(SYSTEM_PROMPT, /paper background colour/);
+  assert.match(SYSTEM_PROMPT, /padding/);
+  assert.match(SYSTEM_PROMPT, /uses margin/);
+  assert.match(SYSTEM_PROMPT, /text-align:center/);
+  assert.match(SYSTEM_PROMPT, /Do not return a plain left-aligned stack/);
+  assert.match(SYSTEM_PROMPT, /Every seal, crest, emblem, stamp, and signature img includes data-box/);
+  assert.doesNotMatch(SYSTEM_PROMPT, /no data-box/);
   assert.doesNotMatch(SYSTEM_PROMPT, /Issued in/);
 });
 
