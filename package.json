@@ -1,5 +1,5 @@
 {
-  "name": "trustvc-ai-functions",
+  "name": "tradetrust-ai-functions",
   "version": "0.1.0",
   "private": true,
   "description": "TradeTrust AI Template Generator API. Usage database, sign-in, upload checks and attempt accounting. The model call is not wired yet.",

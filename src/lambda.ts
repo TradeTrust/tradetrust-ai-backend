@@ -63,9 +63,10 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
   }
 }
 
-/** Daily EventBridge handler. Clears google_sub 90 days after last activity and keeps generation rows. */
+/** Daily EventBridge handler. Clears Google ids idle for 90 days. */
 export async function anonymise(): Promise<{ cleared: number }> {
-  const cleared = await handleAnonymise(application());
+  const app = application();
+  const cleared = await handleAnonymise(app);
   console.info(JSON.stringify({ event: "anonymise", cleared }));
   return { cleared };
 }
