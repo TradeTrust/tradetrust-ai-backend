@@ -70,5 +70,5 @@ jobs:
               "GoogleClientId=${GOOGLE_CLIENT_ID}" \
               "OpenRouterApiKey=${OPENROUTER_API_KEY}" \
               "OpenRouterModel=${OPENROUTER_MODEL:-z-ai/glm-5.3-flash}" \
-              "CorsOrigins=https://dev.tradetrust.io" \
+              "CorsOrigins=\"https://dev.tradetrust.io,https://deploy-preview-1160--tradetrust-dev.netlify.app\"" \
               "DailyAttempts=50"
