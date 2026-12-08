@@ -493,18 +493,19 @@ export type ModelRequest = {
   temperature: number;
   max_tokens: number;
   response_format: { type: "json_object" };
-  reasoning: { effort: "minimal" };
+  reasoning: { effort: "minimal" } | { enabled: false };
   provider: { data_collection: "deny" };
   messages: Array<{ role: "system" | "user"; content: string | ModelContent }>;
 };
 
 const PAGE_IMAGE = new Set(["image/png", "image/jpeg"]);
 
-/** One OpenRouter request. The user message is page images only. Reasoning stays on, at the lowest effort. */
+/** One OpenRouter request. The user message is page images only. Reasoning stays at the lowest effort unless turned off. */
 export function modelRequest(
   images: Array<{ mime: string; bytes: Buffer }>,
   maxTokens: number,
   model: string,
+  reasoning: "minimal" | "off" = "minimal",
 ): ModelRequest {
   if (images.length < 1 || images.length > 3) throw new Error("invalid document image");
   const content: ModelContent = images.map((image) => {
@@ -519,7 +520,7 @@ export function modelRequest(
     temperature: 0,
     max_tokens: maxTokens,
     response_format: { type: "json_object" },
-    reasoning: { effort: "minimal" },
+    reasoning: reasoning === "off" ? { enabled: false } : { effort: "minimal" },
     provider: { data_collection: "deny" },
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
@@ -540,7 +541,8 @@ export function createOpenRouterClient(config: Config): AiClient {
         const pages = file.mediaType === "application/pdf" ? await pdfPageImages(file.bytes) : [file.bytes];
         const mime = file.mediaType === "image/jpeg" ? "image/jpeg" : "image/png";
         const images = pages.map((bytes) => ({ mime, bytes }));
-        const request = (maxTokens: number) => modelRequest(images, maxTokens, config.openRouterModel);
+        const request = (maxTokens: number) =>
+          modelRequest(images, maxTokens, config.openRouterModel, config.openRouterReasoning);
         const complete = (maxTokens: number) =>
           client.chat.completions.create(
             request(maxTokens) as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,

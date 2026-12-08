@@ -2,7 +2,7 @@
 
 API for the TradeTrust AI Template Generator. It checks a Google sign-in, accepts one PDF or image, and returns a document template. Quota, upload checks, and the daily spend ceiling are enforced before the model is called.
 
-`POST /template-generator/generate` sends the upload to OpenRouter when `AI_ENABLED=true` and both `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` are set. The model is `z-ai/glm-5.3-flash`. A PDF is rendered to page images. A PNG or JPG is sent as itself. Each request sets zero data retention. This model cannot turn reasoning off, so the request uses the lowest effort.
+`POST /template-generator/generate` sends the upload to OpenRouter when `AI_ENABLED=true` and both `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` are set. The model is `tencent/hy4-flash` with `OPENROUTER_REASONING=off`. A PDF is rendered to page images. A PNG or JPG is sent as itself. Each request sets zero data retention. This model ignores the lowest reasoning effort and runs out of output tokens, so reasoning is turned off. For a model that cannot turn reasoning off, set `OPENROUTER_REASONING=minimal`.
 
 The model reply is JSON. `credentialSubject` is one object: each property name is a `data-field`, and each value is `{ key, value }`. `key` is the printed label and `value` is the text copied from the document. A list, or a value nested beyond that pair, is rejected. A name and an address in the same column are separate fields. A QR code printed on the page is read and placed back into the template.
 
@@ -34,7 +34,8 @@ Copy the values in `.env.example`. Leave `OPENROUTER_API_KEY` empty in that file
 | `GOOGLE_CLIENT_ID`        | One Google OAuth web client ID                      |
 | `ALLOW_TEST_TOKENS`       | Dev and CI only. Ignored when `NODE_ENV=production` |
 | `AI_ENABLED`              | Send uploads to OpenRouter when `true`              |
-| `OPENROUTER_MODEL`        | Model id, `z-ai/glm-5.3-flash`                      |
+| `OPENROUTER_MODEL`        | Model id, `tencent/hy4-flash`                       |
+| `OPENROUTER_REASONING`    | `off` for `tencent/hy4-flash`. Default `minimal`    |
 | `OPENROUTER_API_KEY`      | OpenRouter key                                      |
 | `DAILY_ATTEMPTS`          | Attempts per user per day. Default `3`              |
 | `DAILY_SPEND_CEILING_USD` | Daily spend ceiling. Default `10`                   |

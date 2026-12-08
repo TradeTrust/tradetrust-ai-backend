@@ -8,6 +8,8 @@ export type Config = {
   aiCreditExhausted: boolean;
   openRouterApiKey: string;
   openRouterModel: string;
+  /** "minimal" keeps reasoning at the lowest effort. "off" disables it, for models that ignore minimal. */
+  openRouterReasoning: "minimal" | "off";
   dailyAttempts: number;
   spendCeilingUsd: number;
   estimatedMaxCostUsd: number;
@@ -40,6 +42,7 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): Config {
     testTokenKey: production ? "" : env.TEST_TOKEN_KEY || "",
     openRouterApiKey: env.OPENROUTER_API_KEY || "",
     openRouterModel: env.OPENROUTER_MODEL || "",
+    openRouterReasoning: env.OPENROUTER_REASONING === "off" ? "off" : "minimal",
     aiEnabled: env.AI_ENABLED === "true" && Boolean(env.OPENROUTER_API_KEY) && Boolean(env.OPENROUTER_MODEL),
     aiCreditExhausted: env.AI_CREDIT_EXHAUSTED === "true",
     dailyAttempts: attempts(env.DAILY_ATTEMPTS, 3),

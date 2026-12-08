@@ -55,10 +55,15 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.PROD_OPENROUTER_API_KEY }}
           OPENROUTER_MODEL: ${{ secrets.PROD_OPENROUTER_MODEL }}
+          OPENROUTER_REASONING: ${{ secrets.PROD_OPENROUTER_REASONING }}
         run: |
           test -n "$DATABASE_URL"
           test -n "$GOOGLE_CLIENT_ID"
           test -n "$OPENROUTER_API_KEY"
+          # The default model needs reasoning off. A model set by secret keeps minimal unless its own secret says otherwise.
+          if [ -z "$OPENROUTER_REASONING" ]; then
+            if [ -z "$OPENROUTER_MODEL" ]; then OPENROUTER_REASONING=off; else OPENROUTER_REASONING=minimal; fi
+          fi
           sam deploy \
             --stack-name tradetrust-ai-backend-prod \
             --resolve-s3 \
@@ -69,6 +74,7 @@ jobs:
               "DatabaseUrl=${DATABASE_URL}" \
               "GoogleClientId=${GOOGLE_CLIENT_ID}" \
               "OpenRouterApiKey=${OPENROUTER_API_KEY}" \
-              "OpenRouterModel=${OPENROUTER_MODEL:-z-ai/glm-5.3-flash}" \
+              "OpenRouterModel=${OPENROUTER_MODEL:-tencent/hy4-flash}" \
+              "OpenRouterReasoning=${OPENROUTER_REASONING}" \
               "CorsOrigins=https://ref.tradetrust.io" \
               "DailyAttempts=3"

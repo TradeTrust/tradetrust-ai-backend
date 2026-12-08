@@ -13,7 +13,13 @@ Parameters:
     NoEcho: true
   OpenRouterModel:
     Type: String
-    Default: z-ai/glm-5.3-flash
+    Default: tencent/hy4-flash
+  OpenRouterReasoning:
+    Type: String
+    Default: "off"
+    AllowedValues:
+      - "minimal"
+      - "off"
   AiEnabled:
     Type: String
     Default: "true"
@@ -57,6 +63,7 @@ Globals:
         GOOGLE_CLIENT_ID: !Ref GoogleClientId
         OPENROUTER_API_KEY: !Ref OpenRouterApiKey
         OPENROUTER_MODEL: !Ref OpenRouterModel
+        OPENROUTER_REASONING: !Ref OpenRouterReasoning
         AI_ENABLED: !Ref AiEnabled
         CORS_ORIGINS: !Join [",", !Ref CorsOrigins]
         DAILY_ATTEMPTS: !Ref DailyAttempts
