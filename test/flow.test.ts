@@ -267,7 +267,7 @@ test("a stale hold is treated as a failed attempt", async () => {
   const user = await pool.query("SELECT user_id FROM users WHERE google_sub = 'sub-9'");
   await pool.query(
     `INSERT INTO generations (user_id, day, status, cost_reserved, held_at)
-     VALUES ($1, $2, 'held', 0.2, now() - interval '2 minutes')`,
+     VALUES ($1, $2, 'held', 0.2, now() - interval '4 minutes')`,
     [user.rows[0].user_id, sgtDay()],
   );
   const quota = await handleQuota(quotaRequest(token), appFor(pool));

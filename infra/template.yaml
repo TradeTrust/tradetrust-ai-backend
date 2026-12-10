@@ -76,7 +76,8 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: lambda.handler
-      Timeout: 90
+      # Above the 160 s model timeout, so a slow model reply ends as AI_TIMEOUT.
+      Timeout: 180
       MemorySize: 1769
       ReservedConcurrentExecutions: 40
       VpcConfig: !If

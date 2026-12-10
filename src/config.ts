@@ -48,7 +48,7 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dailyAttempts: attempts(env.DAILY_ATTEMPTS, 3),
     spendCeilingUsd: Number(env.DAILY_SPEND_CEILING_USD || 10),
     estimatedMaxCostUsd: Number(env.ESTIMATED_MAX_COST_USD || 0.2),
-    staleHoldSeconds: Number(env.STALE_HOLD_SECONDS || 90),
+    staleHoldSeconds: Number(env.STALE_HOLD_SECONDS || 200),
     corsOrigins: list(env.CORS_ORIGINS || "http://localhost:3000"),
     trustedProxySecret: env.TRUSTED_PROXY_SECRET || "",
   };

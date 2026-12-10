@@ -14,24 +14,24 @@ export const SYSTEM_PROMPT = [
   'First decide only whether the upload is a document. A document is a certificate, form, report, letter, invoice, receipt, licence, transcript, or any similar printed page that records facts. A photo, screenshot, chat, meme, scenery, blank page, or a page of instructions is not a document: return {"notADocument":true} and nothing else.',
   "Do not assign the page a document category. A report is not rejected because it is not a certificate. Copy whatever facts the pages print. Read every page in the upload.",
   "Ignore viewer chrome that is not part of the page, such as a toolbar, an address bar, or a button around the document. A URL printed on the page is a fact: copy it in full.",
-  "Return one JSON object and no markdown. The only keys are notADocument, documentType, template, stylesheet, credentialSubject, and fields.",
+  "Return one JSON object and no markdown. The only keys are notADocument, documentType, template, stylesheet, and credentialSubject. Do not return a fields list.",
   "Before writing HTML, look at each mark on its own. A sentence, label, name, address, date, number, or table cell is text. A handwritten signature, initials, institutional seal, crest, emblem, logo badge, laurel, round seal, wax seal, or ink stamp is an image, even when the stamp contains letters such as SAMPLE or the name of the institution. A badge whose words name the institution, including a secured-by seal, is one image. Box the whole mark so the server can copy it, the same way as a signature. Do not type a stamp, seal, or signature into a sentence. If you cannot read the words inside a seal, do not skip the mark: leave its image slot in that place and keep its label. A printed label above a blank line is text. A printed name or role beside a signature is text. A faint background pattern or watermark is decoration: it is not a field and not a seal. The paper colour is still the page background, and a ruled border, flourish, or calligraphy frame is still a CSS border in the printed colour and thickness. A tiny status icon beside a line is not a seal; the words on that line stay text.",
   "Then reproduce the pages as HTML and CSS that look like the same printed page, in order. Match the columns, tables, headings, borders, alignment, colours, and the space between blocks. The .page rule sets the paper width and min-height in pixels, the paper background colour as hex, and the padding from the paper edge to the first content. A block that is inset, centered, or pushed to a side uses margin. A form number, a corner mark, or a seal uses position. Set each heading and value to the font size, weight, and alignment on the page: a centered title is text-align:center, and a serif face is font-family:serif. A right-hand column stays a column. Do not return a plain left-aligned stack and do not invent a generic certificate. Every printed label stays in the HTML. Do not add wording that is not printed. Write every visible row and cell. Never replace a row, a cell, or a list with an ellipsis.",
   'Each text value is an empty element: <span data-field="camelCaseName"></span>. Bind values only with data-field. A table cell that holds a value is its own data-field. The HTML must not contain script, style, iframe, form, or event-handler attributes.',
-  'credentialSubject is one JSON object. Each property name is the data-field of that box. Each value is {"key":"printed label","value":"exact text"}. Do not use a list, and do not put an object or a list inside value. The data-field names and the credentialSubject names are the same set. A total, a grade, a remark, a note, and a footer or summary cell is a field: put that name in the HTML, in credentialSubject, and in fields, and copy its printed value. Before returning, read every data-field name and confirm that name is a credentialSubject key. A seal or signature is in that same set. Its key is the label, such as Seal or Signature. Its value is empty when the mark could not be read. Never omit that property.',
+  'credentialSubject is one JSON object. Each property name is the data-field of that box. Each value is {"key":"printed label","value":"exact text","confidence":0.9}. Do not use a list, and do not put an object or a list inside value. The data-field names and the credentialSubject names are the same set. A total, a grade, a remark, a note, and a footer or summary cell is a field: put that name in the HTML and in credentialSubject, and copy its printed value. Before returning, read every data-field name and confirm that name is a credentialSubject key. A seal or signature is in that same set. Its key is the label, such as Seal or Signature. Its value is empty when the mark could not be read. Never omit that property.',
   "Split every distinct fact into its own field. Use this list only for facts the pages actually print. Parties: a person, an organisation, a role, and a department are separate. Identifiers: a certificate id, registration number, invoice number, reference, serial, or licence number is its own field. Dates: each date is its own field, even when several share a row. Places: each address line, city, and country is its own field. Amounts: a quantity, a unit, a currency amount, a tax, a total, a grade, a score, a rank, and a percentage are separate. Statements: a sentence that certifies, declares, or describes a result is its own field, and a name, a URL, or an organisation inside that sentence is also its own field. Contacts: a URL, an email, and a phone number printed on the page are facts. Tables: every header, row, and cell is kept, including a total row. A name and an address in the same column, cell, or line are different fields. Two numbers stacked in one box are two fields. If a kind of fact is not printed, do not invent it.",
   "Copy each value exactly as printed, character for character. Do not correct spelling, expand an abbreviation, invent a value, leave a printed value out, or move a value into the next box. A printed text value is never an empty string. Copy the full printed string. Do not shorten a URL, an identifier, a date, a grade, or a sentence. Keep a plus on a grade and every hyphen in an identifier.",
   "The key is the label of that same value. The label may sit above, below, or beside the value. Two values in one row are two fields: pair each with the label nearest to it, including a label printed underneath, and do not swap them. Small print, a footnote, a footer, and both corners are fields when they state a fact. Read a designed certificate, a form, a table, and a letter by the same rules.",
-  'fields has one entry for each credentialSubject property: {"label":"printed label","group":"section or empty","type":"string","confidence":0.9}. confidence is from 0 to 1. For a seal, crest, emblem, or signature, the label is Seal, Crest, Emblem, or Signature.',
+  "confidence is from 0 to 1 and says how sure you are that the value is read correctly. Write each credentialSubject property once, and stop after the last one. For a seal, crest, emblem, or signature, the key is Seal, Crest, Emblem, or Signature.",
   "The stylesheet must not use @import or url(). Write the paper width, background, padding, border, margin, and position from the page, in pixels or percentages. Reuse one class for repeated rows and cells, and still write every row. documentType is a short slug taken from the title printed on the page. It is not a category.",
-  "If a page has a QR code, skip that QR code. Do not generate a QR component, a QR class, a credentialSubject field, a context term, or a fields entry for it. Do not reproduce the code, leave a placeholder, or copy its payload. A label that only points at a QR code stays in the HTML and does not become a made-up link.",
+  "If a page has a QR code, skip that QR code. Do not generate a QR component, a QR class, a credentialSubject field, or a context term for it. Do not reproduce the code, leave a placeholder, or copy its payload. A label that only points at a QR code stays in the HTML and does not become a made-up link.",
   'Each image mark is an empty <img data-field="camelCaseName" alt="stamp or signature" data-box="page,x,y,width,height">. page starts at 1 and is the page image that shows the mark. x, y, width, and height are percentages of that page. Use a data-box around the whole mark: include a wreath, a ring, and the words inside the seal, and do not include a neighbouring date or name. Give a signature, a seal, and a SAMPLE stamp different field names. Add an img for every seal, crest, emblem, stamp, and signature you can see, including a seal drawn as vectors rather than a photo. Measure the box from the page. Every seal, crest, emblem, stamp, and signature img includes data-box. Place that img with CSS at the same corner and size as the page. Do not write base64 and do not invent pixels. The server copies the mark from the page. An img without data-box is incomplete.',
   "Success shape:",
-  String.raw`{"notADocument":false,"documentType":"short-slug","template":"<div class=\"page\"><h1 class=\"title\">Printed title</h1><span class=\"name\" data-field=\"holderName\"></span><img class=\"seal\" data-field=\"institutionSeal\" alt=\"stamp or signature\" data-box=\"1,40,70,18,22\"></div>","stylesheet":".page{width:800px;min-height:560px;margin:0 auto;background:#f7f1df;padding:48px 64px;border:8px solid #1a3a6b;box-sizing:border-box;position:relative;color:#1a1a1a;font-family:serif}.title{margin:0 0 24px;text-align:center;font-size:28px}.name{display:block;margin:16px 0;text-align:center;font-size:22px}.seal{position:absolute;right:64px;bottom:72px;width:18%;height:auto}","credentialSubject":{"holderName":{"key":"Name","value":"exact text"},"institutionSeal":{"key":"Seal","value":""}},"fields":[{"label":"Name","group":"section or empty","type":"string","confidence":0.9},{"label":"Seal","group":"","type":"string","confidence":0.9}]}`,
+  String.raw`{"notADocument":false,"documentType":"short-slug","template":"<div class=\"page\"><h1 class=\"title\">Printed title</h1><span class=\"name\" data-field=\"holderName\"></span><img class=\"seal\" data-field=\"institutionSeal\" alt=\"stamp or signature\" data-box=\"1,40,70,18,22\"></div>","stylesheet":".page{width:800px;min-height:560px;margin:0 auto;background:#f7f1df;padding:48px 64px;border:8px solid #1a3a6b;box-sizing:border-box;position:relative;color:#1a1a1a;font-family:serif}.title{margin:0 0 24px;text-align:center;font-size:28px}.name{display:block;margin:16px 0;text-align:center;font-size:22px}.seal{position:absolute;right:64px;bottom:72px;width:18%;height:auto}","credentialSubject":{"holderName":{"key":"Name","value":"exact text","confidence":0.9},"institutionSeal":{"key":"Seal","value":"","confidence":0.9}}}`,
   "Highest priority, finished before you return: re-read the page and check the JSON against it. Every visible fact is present once, in credentialSubject, spelled the same as the page. Each value is still paired with its own label. Side-by-side values were not merged or swapped. An identifier, a URL, a date, and a grade match the page character for character. Nothing printed was dropped and nothing was invented. The stylesheet still has the paper width, paper background colour, padding, border, and the margin or position of each block. A centered line is centered. Every seal, crest, emblem, stamp, and signature remains an image with data-box in the template and a credentialSubject property with its label. A mark you could not read still has that label and an empty value. Do not skip it. If a check fails, correct the JSON. Return only the corrected JSON.",
 ].join("\n");
 
-type ModelPair = { key?: unknown; value?: unknown; group?: unknown; propertyName?: unknown };
+type ModelPair = { key?: unknown; value?: unknown; group?: unknown; propertyName?: unknown; confidence?: unknown };
 type ModelField = { label?: unknown; group?: unknown; type?: unknown; confidence?: unknown };
 
 function parseObject(text: string): Record<string, unknown> | null {
@@ -351,13 +351,21 @@ function textValue(value: unknown): string | null {
 }
 
 /** A credentialSubject value may be the text, or { key, value }. Lists and deeper objects are rejected. */
-function subjectEntry(entry: unknown): { key?: string; value: string } | null {
+function confidenceOf(value: unknown): number | undefined {
+  return typeof value === "number" && value >= 0 && value <= 1 ? value : undefined;
+}
+
+function subjectEntry(entry: unknown): { key?: string; value: string; confidence?: number } | null {
   if (typeof entry === "string") return { value: entry };
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
   const record = entry as Record<string, unknown>;
   if (typeof record.value !== "string") return null;
   if (record.key !== undefined && typeof record.key !== "string") return null;
-  return { key: typeof record.key === "string" ? record.key : undefined, value: record.value };
+  return {
+    key: typeof record.key === "string" ? record.key : undefined,
+    value: record.value,
+    confidence: confidenceOf(record.confidence),
+  };
 }
 
 /** Turns model JSON into files. The credential subject is one JSON object, never a list. */
@@ -375,7 +383,13 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
       ? Object.entries(subject as Record<string, unknown>).map(([name, entry]) => {
           const parsed = subjectEntry(entry);
           if (!parsed) return null;
-          return { key: parsed.key || name, value: parsed.value, group: "", propertyName: name };
+          return {
+            key: parsed.key || name,
+            value: parsed.value,
+            group: "",
+            propertyName: name,
+            confidence: parsed.confidence,
+          };
         })
       : null;
   if (
@@ -390,7 +404,7 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
   if (!rawPairs || rawPairs.length === 0) return null;
   const used = new Set<string>();
   const named = (rawPairs as ModelPair[])
-    .map((pair): (NamedPair & { group: string }) | null => {
+    .map((pair): (NamedPair & { group: string; confidence?: number }) | null => {
       const key = typeof pair?.key === "string" ? pair.key.trim() : "";
       const value = textValue(pair?.value);
       if (value === null) return null;
@@ -398,9 +412,17 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
       if (!key) return null;
       const propertyName =
         typeof pair.propertyName === "string" && NAME_RULE.test(pair.propertyName) ? pair.propertyName : undefined;
-      return { key, value, group, name: slug(key, used), ...(propertyName ? { propertyName } : {}) };
+      const confidence = confidenceOf(pair.confidence);
+      return {
+        key,
+        value,
+        group,
+        name: slug(key, used),
+        ...(propertyName ? { propertyName } : {}),
+        ...(confidence === undefined ? {} : { confidence }),
+      };
     })
-    .filter((pair): pair is NamedPair & { group: string } => pair !== null);
+    .filter((pair): pair is NamedPair & { group: string; confidence?: number } => pair !== null);
   const excluded = new Set<string>();
   const detailed = named.filter((pair) => {
     if (!isQrField(pair.name, pair.key)) return true;
@@ -429,7 +451,8 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
   const fields = detailed.map((pair, index) => {
     const match =
       rawFields.find((field) => typeof field.label === "string" && field.label.trim() === pair.key) || rawFields[index];
-    const confidence = typeof match?.confidence === "number" ? match.confidence : undefined;
+    // Confidence now comes with each credentialSubject entry. An older reply may still send a fields list.
+    const confidence = pair.confidence ?? confidenceOf(match?.confidence);
     const type = typeof match?.type === "string" && match.type.trim() ? match.type.trim() : "string";
     return {
       id: `f${index + 1}`,
@@ -454,7 +477,10 @@ export function buildTemplate(payload: Record<string, unknown>): GeneratedTempla
   };
 }
 
-const MAX_OUTPUT_TOKENS = 8000;
+// A dense page needs about 10k output tokens, so three pages need room for about 30k.
+const MAX_OUTPUT_TOKENS = 32000;
+// Under the Lambda timeout, so a slow reply still ends as AI_TIMEOUT instead of a killed function.
+export const MODEL_TIMEOUT_MS = 160_000;
 const MIN_OUTPUT_TOKENS = 2000;
 
 /** OpenRouter names how many output tokens the remaining balance can reserve. */
@@ -536,7 +562,7 @@ export function createOpenRouterClient(config: Config): AiClient {
       if (!config.openRouterApiKey || !config.openRouterModel)
         return { ok: false, called: false, code: "SERVICE_DOWN" };
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 60_000);
+      const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
       try {
         const pages = file.mediaType === "application/pdf" ? await pdfPageImages(file.bytes) : [file.bytes];
         const mime = file.mediaType === "image/jpeg" ? "image/jpeg" : "image/png";
