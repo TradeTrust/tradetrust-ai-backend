@@ -6,14 +6,20 @@ Parameters:
   DatabaseUrl:
     Type: String
     NoEcho: true
-  GoogleClientIds:
+  GoogleClientId:
     Type: String
   OpenRouterApiKey:
     Type: String
     NoEcho: true
   OpenRouterModel:
     Type: String
-    Default: z-ai/glm-5.3-flash
+    Default: tencent/hy4-flash
+  OpenRouterReasoning:
+    Type: String
+    Default: "off"
+    AllowedValues:
+      - "minimal"
+      - "off"
   AiEnabled:
     Type: String
     Default: "true"
@@ -31,6 +37,17 @@ Parameters:
   EstimatedMaxCostUsd:
     Type: String
     Default: "0.20"
+  VpcSubnetIds:
+    Type: String
+    Default: ""
+  VpcSecurityGroupIds:
+    Type: String
+    Default: ""
+
+Conditions:
+  UseVpc: !And
+    - !Not [!Equals [!Ref VpcSubnetIds, ""]]
+    - !Not [!Equals [!Ref VpcSecurityGroupIds, ""]]
 
 Globals:
   Function:
@@ -43,9 +60,10 @@ Globals:
       Variables:
         NODE_ENV: production
         DATABASE_URL: !Ref DatabaseUrl
-        GOOGLE_CLIENT_IDS: !Ref GoogleClientIds
+        GOOGLE_CLIENT_ID: !Ref GoogleClientId
         OPENROUTER_API_KEY: !Ref OpenRouterApiKey
         OPENROUTER_MODEL: !Ref OpenRouterModel
+        OPENROUTER_REASONING: !Ref OpenRouterReasoning
         AI_ENABLED: !Ref AiEnabled
         CORS_ORIGINS: !Join [",", !Ref CorsOrigins]
         DAILY_ATTEMPTS: !Ref DailyAttempts
@@ -58,19 +76,27 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: lambda.handler
-      Timeout: 90
+      # Above the 160 s model timeout, so a slow model reply ends as AI_TIMEOUT.
+      Timeout: 180
       MemorySize: 1769
       ReservedConcurrentExecutions: 40
+      VpcConfig: !If
+        - UseVpc
+        - SubnetIds: !Split [",", !Ref VpcSubnetIds]
+          SecurityGroupIds: !Split [",", !Ref VpcSecurityGroupIds]
+        - !Ref AWS::NoValue
       FunctionUrlConfig:
         AuthType: NONE
         Cors:
           AllowMethods:
             - GET
             - POST
-            - OPTIONS
           AllowHeaders:
+            - accept
             - authorization
             - content-type
+          ExposeHeaders:
+            - x-session-token
           AllowOrigins: !Ref CorsOrigins
   AnonymiseFunction:
     Type: AWS::Serverless::Function
@@ -78,6 +104,11 @@ Resources:
       CodeUri: ../.lambda/
       Handler: lambda.anonymise
       ReservedConcurrentExecutions: 1
+      VpcConfig: !If
+        - UseVpc
+        - SubnetIds: !Split [",", !Ref VpcSubnetIds]
+          SecurityGroupIds: !Split [",", !Ref VpcSecurityGroupIds]
+        - !Ref AWS::NoValue
       Events:
         Daily:
           Type: Schedule
