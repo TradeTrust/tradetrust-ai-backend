@@ -102,7 +102,7 @@ function preflightStreams(buffer) {
 
     const dictStart = buffer.lastIndexOf("<<", found);
     const dict = dictStart === -1 ? "" : buffer.slice(dictStart, found).toString("latin1");
-    const lengthMatch = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);
+    const lengthMatch = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict);
     let length;
     if (lengthMatch) {
       length = Number(lengthMatch[1]);

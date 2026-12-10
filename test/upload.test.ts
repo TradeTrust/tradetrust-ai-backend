@@ -104,3 +104,15 @@ test("active PDF actions are removed", async () => {
   );
   assert.equal(result.ok, true);
 });
+
+test("a PDF whose stream lengths are indirect references (/Length 19 0 R) is accepted", async () => {
+  const { preflightStreams } = require("../src/upload/pdfSanitize.js");
+  const zlib = require("node:zlib");
+  const data = zlib.deflateSync(Buffer.from("BT /F1 12 Tf (hello) Tj ET"));
+  const pdf = Buffer.concat([
+    Buffer.from("%PDF-1.5\n4 0 obj\n<</Length 19 0 R\n/Filter /FlateDecode>>\nstream\n"),
+    data,
+    Buffer.from(`\nendstream\nendobj\n19 0 obj\n${data.length}\nendobj\n`),
+  ]);
+  assert.doesNotThrow(() => preflightStreams(pdf));
+});
