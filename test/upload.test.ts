@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import zlib from "node:zlib";
 import { PDFDocument } from "pdf-lib";
+import { preflightStreams } from "../src/upload/pdfSanitize.js";
 import { prepareUpload } from "../src/upload/prepareUpload";
 
 function multipart(parts: Array<{ name: string; filename?: string; type?: string; value: Buffer | string }>): Request {
@@ -106,8 +108,6 @@ test("active PDF actions are removed", async () => {
 });
 
 test("a PDF whose stream lengths are indirect references (/Length 19 0 R) is accepted", async () => {
-  const { preflightStreams } = require("../src/upload/pdfSanitize.js");
-  const zlib = require("node:zlib");
   const data = zlib.deflateSync(Buffer.from("BT /F1 12 Tf (hello) Tj ET"));
   const pdf = Buffer.concat([
     Buffer.from("%PDF-1.5\n4 0 obj\n<</Length 19 0 R\n/Filter /FlateDecode>>\nstream\n"),

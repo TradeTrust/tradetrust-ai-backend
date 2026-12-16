@@ -58,11 +58,11 @@ The user message sent to the model is the page images only. Text in the image is
 
 ## What is stored
 
-The API stores the Google account id needed to apply the daily limit. Email and the contents of an upload are not stored. Account ids that stay unused are cleared after 90 days. Each generation records its outcome and cost so the limit can be enforced.
+The API stores the Google account id needed to apply the daily limit. The email address used to sign in and the contents of an upload are not stored automatically. The exception is a role rule that an operator enters by hand: a rule that matches on email keeps that email in `role_rules.match_value`. Unused account ids are cleared after 90 days, except accounts that have matched a developer rule; those are marked retained and are not cleared automatically. Each generation records its outcome and cost so the limit can be enforced.
 
 ## Attempts and spend
 
-Each person has a limited number of attempts per Singapore day. A call that never reaches the model is not counted. A shared daily spend ceiling stops further calls once it is reached. Defaults are in the environment table above. OpenRouter shows usage for the account. Per-person figures stay in the database for the operators of this service.
+Each person has a limited number of attempts per Singapore day. A call that never reaches the model is not counted. A shared daily spend ceiling stops further calls once it is reached. Requests that match a developer rule skip both the per-person attempt limit and the spend ceiling check, so the ceiling is not a hard limit on total spend for the account. Defaults are in the environment table above. OpenRouter shows usage for the account. Per-person figures stay in the database for the operators of this service.
 
 ```bash
 npm test

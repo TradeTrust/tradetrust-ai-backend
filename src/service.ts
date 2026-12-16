@@ -161,6 +161,7 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     const userId = await findOrCreateUser(client, identity);
     const rules = await loadRules(client);
     const developer = developerAccess(rules, identity);
+    if (developer) await retainDeveloper(client, userId);
     const limit = limitFor(rules, identity, app.config.dailyAttempts);
     const reservation = await reserveAttempt(client, {
       userId,
