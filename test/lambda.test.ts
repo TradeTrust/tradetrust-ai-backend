@@ -12,6 +12,32 @@ test("the function url handler answers health without calling the model", async 
   assert.equal(response.body, JSON.stringify({ ok: true }));
 });
 
+test("a handler failure keeps the sanitized response and logs the cause", async () => {
+  const logs: string[] = [];
+  const original = console.error;
+  console.error = (line?: unknown) => {
+    logs.push(String(line));
+  };
+  try {
+    const response = await handler({
+      rawPath: "/health",
+      headers: { "postgres://user:secret@db.internal/app": "1" },
+      requestContext: { http: { method: "GET" } },
+    });
+    assert.equal(response.statusCode, 500);
+    assert.deepEqual(response.headers, {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+    });
+    assert.equal(response.body, JSON.stringify({ code: "SERVICE_DOWN" }));
+  } finally {
+    console.error = original;
+  }
+  const logged = logs.join("\n");
+  assert.match(logged, /handler_failed/);
+  assert.doesNotMatch(logged, /user:secret/);
+});
+
 test("a base64 json body is decoded for the function url", async () => {
   const response = await handler({
     rawPath: "/template-generator/generate",

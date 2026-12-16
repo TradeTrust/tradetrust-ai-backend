@@ -1,0 +1,7 @@
+dist
+.lambda
+node_modules
+certs
+package-lock.json
+infra/template.yaml
+.github

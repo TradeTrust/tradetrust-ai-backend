@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: template_generator
       POSTGRES_DB: template_generator
     ports:
-      - "54329:5432"
+      - "127.0.0.1:54329:5432"
     volumes:
       - template_generator_pg:/var/lib/postgresql/data
     healthcheck:

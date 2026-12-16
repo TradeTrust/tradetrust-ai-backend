@@ -13,7 +13,7 @@ test("a stamp box is copied from the page instead of invented base64", async () 
   const page = canvas.toBuffer("image/png");
   const embedded = await embedMarkImages(
     '<div><img data-field="sampleStamp" alt="stamp" data-box="1,60,70,20,12"></div>',
-    [page]
+    [page],
   );
   assert.equal(embedded.template.includes("data-box"), false);
   assert.match(embedded.template, /src="data:image\/png;base64,/);

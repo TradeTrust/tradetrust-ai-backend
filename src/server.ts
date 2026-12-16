@@ -1,7 +1,8 @@
-import http from "http";
+import http from "node:http";
 import { getConfig } from "./config";
 import { getPool, migrate } from "./db";
 import { createOpenRouterClient } from "./openrouter";
+import { netlifyPreviewHost } from "./preview";
 import { App, route } from "./service";
 import { MAX_REQUEST_BYTES } from "./upload/limits";
 
@@ -17,11 +18,12 @@ function headersFrom(incoming: http.IncomingHttpHeaders): Headers {
 export function createServer(app: App): http.Server {
   return http.createServer(async (req, res) => {
     const origin = req.headers.origin;
-    const allowOrigin = origin && app.config.corsOrigins.includes(origin) ? origin : "";
+    const allowOrigin = origin && (app.config.corsOrigins.includes(origin) || netlifyPreviewHost(origin)) ? origin : "";
     if (allowOrigin) {
       res.setHeader("access-control-allow-origin", allowOrigin);
       res.setHeader("access-control-allow-headers", "authorization, content-type");
       res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+      res.setHeader("access-control-expose-headers", "x-session-token");
       res.setHeader("vary", "origin");
     }
     if (req.method === "OPTIONS") {
@@ -53,7 +55,7 @@ export function createServer(app: App): http.Server {
     const request = new Request(`http://${req.headers.host || "localhost"}${req.url || "/"}`, {
       method,
       headers: headersFrom(req.headers),
-      body: method === "GET" || method === "HEAD" ? undefined : Buffer.concat(chunks),
+      body: method === "GET" || method === "HEAD" ? undefined : new Uint8Array(Buffer.concat(chunks)),
     });
     const response = await route(request, app);
     const headersOut: Record<string, string> = {};

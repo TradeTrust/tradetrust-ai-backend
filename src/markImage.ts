@@ -34,7 +34,7 @@ function attribute(attrs: string, name: string): string {
 /** Replaces each data-box image with the pixels from that part of the page. */
 export async function embedMarkImages(
   template: string,
-  pages: Buffer[]
+  pages: Buffer[],
 ): Promise<{ template: string; urls: Map<string, string> }> {
   const urls = new Map<string, string>();
   let result = "";
@@ -50,7 +50,9 @@ export async function embedMarkImages(
     if (box && page && name) {
       const url = await cropDataUrl(page, box);
       urls.set(name, url);
-      tag = /\bsrc\s*=/.test(tag) ? tag.replace(/\bsrc\s*=\s*(?:"[^"]*"|'[^']*')/i, `src="${url}"`) : tag.replace(/<img\b/i, `<img src="${url}"`);
+      tag = /\bsrc\s*=/.test(tag)
+        ? tag.replace(/\bsrc\s*=\s*(?:"[^"]*"|'[^']*')/i, `src="${url}"`)
+        : tag.replace(/<img\b/i, `<img src="${url}"`);
     }
     result += tag;
     cursor = index + match[0].length;
