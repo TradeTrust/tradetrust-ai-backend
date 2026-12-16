@@ -231,6 +231,13 @@ test("scripts, frames and every stylesheet url are removed", () => {
   assert.equal(breakout.includes("<"), false);
   assert.match(breakout, /body\{color:red\}/);
   assert.match(breakout, /\.a > \.b/);
+  const split = sanitizeStylesheet(
+    "@im<port 'https://evil/a.css'; .c{background:ur<l(https://evil/b.png)} .d{background:url(data:image/png;base64,bbbb)}",
+  );
+  assert.doesNotMatch(split, /@import/);
+  assert.doesNotMatch(split, /https:\/\/evil/);
+  assert.match(split, /\.c\{background:none\}/);
+  assert.match(split, /url\(data:image\/png;base64,bbbb\)/);
 });
 
 test("a signature image is kept only as a base64 data URL", () => {

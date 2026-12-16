@@ -357,6 +357,25 @@ test("a developer is not limited and the role row cannot be deleted", async () =
   );
 });
 
+test("an anonymise job that ignores retained still keeps a retained account's Google id", async () => {
+  await pool.query(
+    `INSERT INTO users (google_sub, retained, last_seen_at)
+     VALUES ('sub-kept', true, now() - interval '91 days'), ('sub-idle', false, now() - interval '91 days')`,
+  );
+  await pool.query(
+    `UPDATE users SET google_sub = NULL, anonymised_at = now()
+     WHERE google_sub IS NOT NULL AND last_seen_at < now() - interval '90 days'`,
+  );
+  const kept = await pool.query("SELECT anonymised_at FROM users WHERE google_sub = 'sub-kept'");
+  assert.equal(kept.rowCount, 1);
+  assert.equal(kept.rows[0].anonymised_at, null);
+  const idle = await pool.query("SELECT count(*)::int AS n FROM users WHERE google_sub = 'sub-idle'");
+  assert.equal(idle.rows[0].n, 0);
+  await pool.query("UPDATE users SET retained = false, google_sub = NULL WHERE google_sub = 'sub-kept'");
+  const released = await pool.query("SELECT count(*)::int AS n FROM users WHERE google_sub = 'sub-kept'");
+  assert.equal(released.rows[0].n, 0);
+});
+
 test("a signed-in netlify preview user uses the same daily cap", async () => {
   const preview = "deploy-preview-1160--tradetrust-dev.netlify.app";
   const secret = "preview-proxy-secret";

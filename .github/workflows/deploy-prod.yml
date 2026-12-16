@@ -60,9 +60,10 @@ jobs:
           test -n "$DATABASE_URL"
           test -n "$GOOGLE_CLIENT_ID"
           test -n "$OPENROUTER_API_KEY"
-          # The default model needs reasoning off. A model set by secret keeps minimal unless its own secret says otherwise.
+          # Resolve the model first. tencent/hy4-flash needs reasoning off; other models default to minimal. An explicit reasoning secret wins.
+          OPENROUTER_MODEL="${OPENROUTER_MODEL:-tencent/hy4-flash}"
           if [ -z "$OPENROUTER_REASONING" ]; then
-            if [ -z "$OPENROUTER_MODEL" ]; then OPENROUTER_REASONING=off; else OPENROUTER_REASONING=minimal; fi
+            if [ "$OPENROUTER_MODEL" = "tencent/hy4-flash" ]; then OPENROUTER_REASONING=off; else OPENROUTER_REASONING=minimal; fi
           fi
           sam deploy \
             --stack-name tradetrust-ai-backend-prod \
@@ -74,7 +75,7 @@ jobs:
               "DatabaseUrl=${DATABASE_URL}" \
               "GoogleClientId=${GOOGLE_CLIENT_ID}" \
               "OpenRouterApiKey=${OPENROUTER_API_KEY}" \
-              "OpenRouterModel=${OPENROUTER_MODEL:-tencent/hy4-flash}" \
+              "OpenRouterModel=${OPENROUTER_MODEL}" \
               "OpenRouterReasoning=${OPENROUTER_REASONING}" \
               "CorsOrigins=https://ref.tradetrust.io" \
               "DailyAttempts=3"

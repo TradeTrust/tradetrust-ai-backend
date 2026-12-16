@@ -50,9 +50,13 @@ Copy the values in `.env.example`. Leave `OPENROUTER_API_KEY` empty in that file
 
 `Authorization: Bearer <Google ID token>`
 
+A Google ID token is accepted once. The response carries a replacement bearer in the `x-session-token` header, valid until the Google token would have expired. Send that value as the bearer on every later call; presenting the same Google token again returns `AUTH_REQUIRED`.
+
 `POST /template-generator/generate`
 
-Same bearer token. Multipart body with `file` and `consent=true`. Accepted files are PDF, PNG, and JPG.
+`Authorization: Bearer <x-session-token value>`. Multipart body with `file` and `consent=true`. Accepted files are PDF, PNG, and JPG.
+
+If a call returns `AUTH_REQUIRED`, for example because the response that carried `x-session-token` never arrived, get a fresh Google ID token and send it as the bearer. The service cannot reissue a session for a Google token it has already accepted.
 
 The user message sent to the model is the page images only. Text in the image is treated as document content. A photo, screenshot, or page that is not a printed business document is rejected.
 
