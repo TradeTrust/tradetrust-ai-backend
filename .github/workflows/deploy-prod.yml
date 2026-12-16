@@ -53,8 +53,7 @@ jobs:
         working-directory: infra
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
-          # Dev and prod sign in with the same Google OAuth client.
-          GOOGLE_CLIENT_ID: ${{ secrets.DEV_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.PROD_OPENROUTER_API_KEY }}
           OPENROUTER_MODEL: ${{ secrets.PROD_OPENROUTER_MODEL }}
           OPENROUTER_REASONING: ${{ secrets.PROD_OPENROUTER_REASONING }}
