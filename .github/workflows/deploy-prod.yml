@@ -101,7 +101,7 @@ jobs:
               "GoogleClientId=${GOOGLE_CLIENT_ID}" \
               "OpenRouterModel=${OPENROUTER_MODEL}" \
               "OpenRouterReasoning=${OPENROUTER_REASONING}" \
-              "CorsOrigins=https://ref.tradetrust.io" \
+              "CorsOrigins=\"https://ref.tradetrust.io,https://deploy-preview-1160--reference-implementation.netlify.app\"" \
               "DailyAttempts=3" \
               "VpcSubnetIds=\"${VPC_SUBNET_IDS}\"" \
               "VpcSecurityGroupIds=\"${VPC_SECURITY_GROUP_IDS}\""
