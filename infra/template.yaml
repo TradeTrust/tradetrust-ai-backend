@@ -3,14 +3,30 @@ Transform: AWS::Serverless-2016-10-31
 Description: TradeTrust AI template generator. One Function URL serves health, quota, and generate.
 
 Parameters:
+  # Preferred: database credentials stay in Secrets Manager and only the ARN reaches the Lambda environment.
+  DatabaseSecretArn:
+    Type: String
+    Default: ""
+    Description: Secret with JSON username and password, such as the RDS-managed master secret
+  DatabaseHost:
+    Type: String
+    Default: ""
+  DatabasePort:
+    Type: String
+    Default: "5432"
+  DatabaseName:
+    Type: String
+    Default: ""
+  # Fallback while a stack moves to Secrets Manager. The value is visible in the Lambda configuration.
   DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Default: ""
+  OpenRouterApiKey:
     Type: String
     NoEcho: true
   GoogleClientId:
     Type: String
-  OpenRouterApiKey:
-    Type: String
-    NoEcho: true
   OpenRouterModel:
     Type: String
     Default: tencent/hy4-flash
@@ -45,6 +61,7 @@ Parameters:
     Default: ""
 
 Conditions:
+  HasDatabaseSecret: !Not [!Equals [!Ref DatabaseSecretArn, ""]]
   UseVpc: !And
     - !Not [!Equals [!Ref VpcSubnetIds, ""]]
     - !Not [!Equals [!Ref VpcSecurityGroupIds, ""]]
@@ -59,9 +76,13 @@ Globals:
     Environment:
       Variables:
         NODE_ENV: production
+        DATABASE_SECRET_ARN: !Ref DatabaseSecretArn
+        DATABASE_HOST: !Ref DatabaseHost
+        DATABASE_PORT: !Ref DatabasePort
+        DATABASE_NAME: !Ref DatabaseName
         DATABASE_URL: !Ref DatabaseUrl
-        GOOGLE_CLIENT_ID: !Ref GoogleClientId
         OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+        GOOGLE_CLIENT_ID: !Ref GoogleClientId
         OPENROUTER_MODEL: !Ref OpenRouterModel
         OPENROUTER_REASONING: !Ref OpenRouterReasoning
         AI_ENABLED: !Ref AiEnabled
@@ -76,6 +97,14 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: lambda.handler
+      Policies:
+        - !If
+          - HasDatabaseSecret
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DatabaseSecretArn
+          - !Ref AWS::NoValue
       # Above the 160 s model timeout, so a slow model reply ends as AI_TIMEOUT.
       Timeout: 180
       MemorySize: 1769
@@ -103,6 +132,14 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: lambda.anonymise
+      Policies:
+        - !If
+          - HasDatabaseSecret
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DatabaseSecretArn
+          - !Ref AWS::NoValue
       ReservedConcurrentExecutions: 1
       VpcConfig: !If
         - UseVpc
@@ -116,7 +153,32 @@ Resources:
             Schedule: cron(30 16 * * ? *)
             Description: 00:30 SGT. Clear Google account ids idle for 90 days.
 
+  MigrateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.lambda/
+      Handler: lambda.migrate
+      Policies:
+        - !If
+          - HasDatabaseSecret
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DatabaseSecretArn
+          - !Ref AWS::NoValue
+      Description: Applies database migrations. The deploy workflow invokes it after each deploy.
+      Timeout: 300
+      ReservedConcurrentExecutions: 1
+      VpcConfig: !If
+        - UseVpc
+        - SubnetIds: !Split [",", !Ref VpcSubnetIds]
+          SecurityGroupIds: !Split [",", !Ref VpcSecurityGroupIds]
+        - !Ref AWS::NoValue
+
 Outputs:
   ApiUrl:
     Description: Function URL for health, quota, and generate
     Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  MigrateFunctionName:
+    Description: Function the deploy workflow invokes to apply migrations
+    Value: !Ref MigrateFunction

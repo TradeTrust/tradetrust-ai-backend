@@ -56,10 +56,29 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.DEV_OPENROUTER_API_KEY }}
           OPENROUTER_MODEL: ${{ secrets.DEV_OPENROUTER_MODEL }}
           OPENROUTER_REASONING: ${{ secrets.DEV_OPENROUTER_REASONING }}
+          # Optional. Comma-separated IDs, set both or neither. Unset keeps the functions outside a VPC.
+          VPC_SUBNET_IDS: ${{ vars.DEV_VPC_SUBNET_IDS }}
+          VPC_SECURITY_GROUP_IDS: ${{ vars.DEV_VPC_SECURITY_GROUP_IDS }}
+          # Preferred: the Lambda reads the database credentials from Secrets Manager, so they never enter its configuration.
+          DATABASE_SECRET_ARN: ${{ vars.DEV_DATABASE_SECRET_ARN }}
+          DATABASE_HOST: ${{ vars.DEV_DATABASE_HOST }}
+          DATABASE_PORT: ${{ vars.DEV_DATABASE_PORT }}
+          DATABASE_NAME: ${{ vars.DEV_DATABASE_NAME }}
         run: |
-          test -n "$DATABASE_URL"
+          if [ -n "$DATABASE_SECRET_ARN" ]; then
+            test -n "$DATABASE_HOST" || { echo "Set DEV_DATABASE_HOST with DEV_DATABASE_SECRET_ARN."; exit 1; }
+            test -n "$DATABASE_NAME" || { echo "Set DEV_DATABASE_NAME with DEV_DATABASE_SECRET_ARN."; exit 1; }
+            DATABASE_URL=""
+          else
+            test -n "$DATABASE_URL" || { echo "Set DEV_DATABASE_SECRET_ARN (preferred) or the DEV_DATABASE_URL secret."; exit 1; }
+            echo "::warning::DEV_DATABASE_SECRET_ARN is not set. The database URL is passed in plain text and is visible in the Lambda configuration."
+          fi
+          test -n "$OPENROUTER_API_KEY" || { echo "Set the DEV_OPENROUTER_API_KEY secret."; exit 1; }
+          if { [ -n "$VPC_SUBNET_IDS" ] && [ -z "$VPC_SECURITY_GROUP_IDS" ]; } || { [ -z "$VPC_SUBNET_IDS" ] && [ -n "$VPC_SECURITY_GROUP_IDS" ]; }; then
+            echo "Set both DEV_VPC_SUBNET_IDS and DEV_VPC_SECURITY_GROUP_IDS, or neither."
+            exit 1
+          fi
           test -n "$GOOGLE_CLIENT_ID"
-          test -n "$OPENROUTER_API_KEY"
           # Resolve the model first. tencent/hy4-flash needs reasoning off; other models default to minimal. An explicit reasoning secret wins.
           OPENROUTER_MODEL="${OPENROUTER_MODEL:-tencent/hy4-flash}"
           if [ -z "$OPENROUTER_REASONING" ]; then
@@ -72,10 +91,30 @@ jobs:
             --no-fail-on-empty-changeset \
             --capabilities CAPABILITY_IAM \
             --parameter-overrides \
-              "DatabaseUrl=${DATABASE_URL}" \
+              "DatabaseSecretArn=\"${DATABASE_SECRET_ARN}\"" \
+              "DatabaseHost=\"${DATABASE_HOST}\"" \
+              "DatabasePort=\"${DATABASE_PORT:-5432}\"" \
+              "DatabaseName=\"${DATABASE_NAME}\"" \
+              "DatabaseUrl=\"${DATABASE_URL}\"" \
+              "OpenRouterApiKey=\"${OPENROUTER_API_KEY}\"" \
               "GoogleClientId=${GOOGLE_CLIENT_ID}" \
-              "OpenRouterApiKey=${OPENROUTER_API_KEY}" \
               "OpenRouterModel=${OPENROUTER_MODEL}" \
               "OpenRouterReasoning=${OPENROUTER_REASONING}" \
               "CorsOrigins=\"https://dev.tradetrust.io,https://deploy-preview-1160--tradetrust-dev.netlify.app\"" \
-              "DailyAttempts=50"
+              "DailyAttempts=50" \
+              "VpcSubnetIds=\"${VPC_SUBNET_IDS}\"" \
+              "VpcSecurityGroupIds=\"${VPC_SECURITY_GROUP_IDS}\""
+
+      - name: Apply database migrations
+        run: |
+          FUNCTION=$(aws cloudformation describe-stacks --stack-name tradetrust-ai-backend-dev \
+            --query "Stacks[0].Outputs[?OutputKey=='MigrateFunctionName'].OutputValue" --output text)
+          if [ -z "$FUNCTION" ] || [ "$FUNCTION" = "None" ]; then echo "MigrateFunctionName output not found"; exit 1; fi
+          aws lambda invoke \
+            --function-name "$FUNCTION" \
+            --cli-binary-format raw-in-base64-out \
+            --cli-read-timeout 310 \
+            --payload '{}' \
+            migrate-result.json > migrate-meta.json
+          cat migrate-result.json; echo
+          if grep -q '"FunctionError"' migrate-meta.json; then echo "Migration failed. See the function's CloudWatch logs."; exit 1; fi
