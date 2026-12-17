@@ -116,3 +116,21 @@ test("a PDF whose stream lengths are indirect references (/Length 19 0 R) is acc
   ]);
   assert.doesNotThrow(() => preflightStreams(pdf));
 });
+
+test("the field name is read from name=, even when filename= comes first", async () => {
+  const boundary = "----tgorder";
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="consent"\r\n\r\ntrue\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; filename="scan.png"; name="file"\r\n`),
+    Buffer.from("Content-Type: image/png\r\n\r\n"),
+    png(),
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const request = new Request("http://localhost/template-generator/generate", {
+    method: "POST",
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+    body,
+  });
+  const result = await prepareUpload(request);
+  assert.equal(result.ok, true);
+});

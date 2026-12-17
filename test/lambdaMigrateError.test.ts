@@ -16,7 +16,9 @@ test("a failed migration reports the Postgres code and message, without the data
     await assert.rejects(migrate(), (error: Error) => {
       assert.match(error.message, /^migration failed: 3D000 /);
       assert.match(error.message, /database_that_does_not_exist/);
-      assert.equal(error.message.includes(local.password), false);
+      if (local.password) {
+        assert.equal(error.message.includes(local.password), false);
+      }
       assert.equal(error.message.includes("postgres://"), false);
       return true;
     });

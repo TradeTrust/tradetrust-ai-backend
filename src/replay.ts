@@ -45,7 +45,7 @@ export async function rememberToken(pool: Pool, token: string, expiresAtEpoch: n
   });
 }
 
-export async function sessionKey(pool: Pool): Promise<Uint8Array> {
+async function loadSessionKey(pool: Pool): Promise<Uint8Array> {
   return withClient(pool, async (client) => {
     const existing = await client.query("SELECT secret FROM session_keys WHERE id = 'signing'");
     if (existing.rowCount && existing.rows[0].secret) return Buffer.from(existing.rows[0].secret as string, "hex");
@@ -56,6 +56,22 @@ export async function sessionKey(pool: Pool): Promise<Uint8Array> {
     const stored = await client.query("SELECT secret FROM session_keys WHERE id = 'signing'");
     return Buffer.from(stored.rows[0].secret as string, "hex");
   });
+}
+
+const sessionKeys = new WeakMap<Pool, Promise<Uint8Array>>();
+
+/**
+ * Read once per pool, so a request does not spend a database round trip on it. A failed read is not kept.
+ * The application never changes the key; after replacing it by hand, restart or redeploy the functions.
+ */
+export function sessionKey(pool: Pool): Promise<Uint8Array> {
+  let key = sessionKeys.get(pool);
+  if (!key) {
+    key = loadSessionKey(pool);
+    sessionKeys.set(pool, key);
+    key.catch(() => sessionKeys.delete(pool));
+  }
+  return key;
 }
 
 /** The address stays inside this signed token. It is not written to the database. */
