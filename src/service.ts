@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { AiClient, AiResult } from "./ai";
 import { Identity, issuedSession, verifyIdentity } from "./auth";
 import { Config } from "./config";
@@ -84,16 +84,23 @@ async function identityOrReject(request: Request, app: App): Promise<Identity | 
   return identity;
 }
 
+type Account = { userId: string; limit: number; developer: boolean };
+
+/** Finds or creates the user, applies role rules, and keeps a developer's account id. */
+async function account(client: PoolClient, identity: Identity, app: App): Promise<Account> {
+  const userId = await findOrCreateUser(client, identity);
+  const rules = await loadRules(client);
+  const developer = developerAccess(rules, identity);
+  if (developer) await retainDeveloper(client, userId);
+  return { userId, developer, limit: limitFor(rules, identity, app.config.dailyAttempts) };
+}
+
 export async function handleQuota(request: Request, app: App): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED");
   const identity = await identityOrReject(request, app);
   if (identity instanceof Response) return identity;
   return withClient(app.pool, async (client) => {
-    const userId = await findOrCreateUser(client, identity);
-    const rules = await loadRules(client);
-    const developer = developerAccess(rules, identity);
-    if (developer) await retainDeveloper(client, userId);
-    const limit = limitFor(rules, identity, app.config.dailyAttempts);
+    const { userId, limit, developer } = await account(client, identity, app);
     const snapshot = await usageSnapshot(client, {
       userId,
       day: sgtDay(),
@@ -115,36 +122,26 @@ export async function handleQuota(request: Request, app: App): Promise<Response>
   });
 }
 
-async function finish(app: App, generationId: string, started: number, result: AiResult): Promise<Response> {
-  const durationMs = Date.now() - started;
+/** A call that never reached the model releases its hold. One that did is charged its cost, or the estimate. */
+function settlement(result: AiResult, generationId: string, durationMs: number, estimate: number) {
   if (result.ok) {
-    await withClient(app.pool, (client) =>
-      settleAttempt(client, {
-        generationId,
-        status: "success",
-        outcome: "success",
-        cost: result.costUsd ?? app.config.estimatedMaxCostUsd,
-        durationMs,
-      }),
-    );
-    return json(200, { ...result.output, attemptsRemaining: undefined });
-  }
-  if (!result.called) {
-    await withClient(app.pool, (client) =>
-      settleAttempt(client, { generationId, status: "released", outcome: result.code, cost: null, durationMs }),
-    );
-    return error(result.code);
-  }
-  await withClient(app.pool, (client) =>
-    settleAttempt(client, {
+    return {
       generationId,
-      status: "failed",
-      outcome: result.code,
-      cost: result.costUsd ?? app.config.estimatedMaxCostUsd,
+      status: "success" as const,
+      outcome: "success",
+      cost: result.costUsd ?? estimate,
       durationMs,
-    }),
-  );
-  return error(result.code);
+    };
+  }
+  if (!result.called)
+    return { generationId, status: "released" as const, outcome: result.code, cost: null, durationMs };
+  return {
+    generationId,
+    status: "failed" as const,
+    outcome: result.code,
+    cost: result.costUsd ?? estimate,
+    durationMs,
+  };
 }
 
 export async function handleGenerate(request: Request, app: App): Promise<Response> {
@@ -156,57 +153,50 @@ export async function handleGenerate(request: Request, app: App): Promise<Respon
     log("upload_rejected", { code: prepared.code });
     return error(prepared.code);
   }
-  await withClient(app.pool, async (client) => {
-    const userId = await findOrCreateUser(client, identity);
-    const rules = await loadRules(client);
-    if (developerAccess(rules, identity)) await retainDeveloper(client, userId);
-  });
-  if (app.config.aiCreditExhausted) return error("CREDIT_EXHAUSTED");
-  if (!app.config.aiEnabled || !app.ai) return error("SERVICE_DOWN");
-
-  const reserved = await withClient(app.pool, async (client) => {
-    const userId = await findOrCreateUser(client, identity);
-    const rules = await loadRules(client);
-    const developer = developerAccess(rules, identity);
-    if (developer) await retainDeveloper(client, userId);
-    const limit = limitFor(rules, identity, app.config.dailyAttempts);
+  const ai = app.config.aiEnabled && !app.config.aiCreditExhausted ? app.ai : undefined;
+  // One connection: the account is recorded (and a developer retained) even when the model is unavailable.
+  const { who, reservation } = await withClient(app.pool, async (client) => {
+    const who = await account(client, identity, app);
+    if (!ai) return { who, reservation: null };
     const reservation = await reserveAttempt(client, {
-      userId,
+      userId: who.userId,
       day: sgtDay(),
-      limit,
+      limit: who.limit,
       estimate: app.config.estimatedMaxCostUsd,
       ceiling: app.config.spendCeilingUsd,
       staleHoldSeconds: app.config.staleHoldSeconds,
-      unlimited: developer,
+      unlimited: who.developer,
     });
-    return { userId, limit, unlimited: developer, reservation };
+    return { who, reservation };
   });
-  if (!reserved.reservation.ok) {
-    log("reserve_rejected", { userId: reserved.userId, code: reserved.reservation.code });
-    return error(reserved.reservation.code);
+  if (!ai || !reservation) return error(app.config.aiCreditExhausted ? "CREDIT_EXHAUSTED" : "SERVICE_DOWN");
+  if (!reservation.ok) {
+    log("reserve_rejected", { userId: who.userId, code: reservation.code });
+    return error(reservation.code);
   }
 
   const started = Date.now();
   let result: AiResult;
   try {
-    result = await app.ai.generate(prepared.file);
+    result = await ai.generate(prepared.file);
   } catch {
     result = { ok: false, called: false, code: "SERVICE_DOWN" };
   }
-  const response = await finish(app, reserved.reservation.generationId, started, result);
-  if (response.ok) {
-    const used = await withClient(app.pool, (client) => attemptsUsed(client, reserved.userId, sgtDay()));
-    const body = (await response.json()) as Record<string, unknown>;
-    delete body.attemptsRemaining;
-    log("generated", { userId: reserved.userId });
-    return json(200, {
-      ...body,
-      unlimited: reserved.unlimited,
-      attemptsRemaining: reserved.unlimited ? 1 : Math.max(0, reserved.limit - used),
-    });
+  const settled = settlement(result, reservation.generationId, Date.now() - started, app.config.estimatedMaxCostUsd);
+  const used = await withClient(app.pool, async (client) => {
+    await settleAttempt(client, settled);
+    return result.ok && !who.developer ? attemptsUsed(client, who.userId, sgtDay()) : 0;
+  });
+  if (!result.ok) {
+    log("generate_failed", { userId: who.userId });
+    return error(result.code);
   }
-  log("generate_failed", { userId: reserved.userId });
-  return response;
+  log("generated", { userId: who.userId });
+  return json(200, {
+    ...result.output,
+    unlimited: who.developer,
+    attemptsRemaining: who.developer ? 1 : Math.max(0, who.limit - used),
+  });
 }
 
 export async function handleAnonymise(app: App): Promise<number> {

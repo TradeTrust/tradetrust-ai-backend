@@ -19,6 +19,15 @@ test("an empty attempt cap uses the fallback and zero stays zero", () => {
   assert.equal(getConfig({ DAILY_ATTEMPTS: "nope" }).dailyAttempts, 3);
 });
 
+test("a mistyped spend or hold setting falls back instead of turning the spend cap off", () => {
+  const config = getConfig({ DAILY_SPEND_CEILING_USD: "ten", ESTIMATED_MAX_COST_USD: "-1", STALE_HOLD_SECONDS: "x" });
+  assert.equal(config.spendCeilingUsd, 10);
+  assert.equal(config.estimatedMaxCostUsd, 0.2);
+  assert.equal(config.staleHoldSeconds, 200);
+  assert.equal(getConfig({ DAILY_SPEND_CEILING_USD: "0" }).spendCeilingUsd, 0);
+  assert.equal(getConfig({ STALE_HOLD_SECONDS: "90.7" }).staleHoldSeconds, 90);
+});
+
 test("a successful response still carries an issued session", async () => {
   const request = new Request("http://localhost/health");
   keepSession(request, "issued-session");

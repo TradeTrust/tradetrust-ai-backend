@@ -25,7 +25,8 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-function attempts(value: string | undefined, fallback: number): number {
+/** A blank, negative, or non-numeric value falls back, so a typo cannot turn a limit into NaN and switch it off. */
+function nonNegative(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === "") return fallback;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
@@ -45,10 +46,11 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): Config {
     openRouterReasoning: env.OPENROUTER_REASONING === "off" ? "off" : "minimal",
     aiEnabled: env.AI_ENABLED === "true" && Boolean(env.OPENROUTER_API_KEY) && Boolean(env.OPENROUTER_MODEL),
     aiCreditExhausted: env.AI_CREDIT_EXHAUSTED === "true",
-    dailyAttempts: attempts(env.DAILY_ATTEMPTS, 3),
-    spendCeilingUsd: Number(env.DAILY_SPEND_CEILING_USD || 10),
-    estimatedMaxCostUsd: Number(env.ESTIMATED_MAX_COST_USD || 0.2),
-    staleHoldSeconds: Number(env.STALE_HOLD_SECONDS || 200),
+    dailyAttempts: nonNegative(env.DAILY_ATTEMPTS, 3),
+    spendCeilingUsd: nonNegative(env.DAILY_SPEND_CEILING_USD, 10),
+    estimatedMaxCostUsd: nonNegative(env.ESTIMATED_MAX_COST_USD, 0.2),
+    // Sent to Postgres as an int.
+    staleHoldSeconds: Math.floor(nonNegative(env.STALE_HOLD_SECONDS, 200)),
     corsOrigins: list(env.CORS_ORIGINS || "http://localhost:3000"),
     trustedProxySecret: env.TRUSTED_PROXY_SECRET || "",
   };

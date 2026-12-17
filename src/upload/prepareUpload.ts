@@ -39,11 +39,12 @@ function parseMultipart(body: Uint8Array, contentType: string): MultipartPart[] 
     const headerEnd = part.indexOf("\r\n\r\n");
     if (headerEnd !== -1) {
       const headers = part.slice(0, headerEnd).toString("utf8");
-      const name = /name="([^"]+)"/.exec(headers)?.[1];
+      // Anchored to a parameter boundary, so `filename="..."` is never read as the field name.
+      const name = /;\s*name="([^"]+)"/i.exec(headers)?.[1];
       if (name) {
         parts.push({
           name,
-          filename: /filename="([^"]*)"/.exec(headers)?.[1],
+          filename: /;\s*filename="([^"]*)"/i.exec(headers)?.[1],
           type: /content-type:\s*([^\r\n]+)/i.exec(headers)?.[1]?.trim() || "",
           value: part.slice(headerEnd + 4),
         });
