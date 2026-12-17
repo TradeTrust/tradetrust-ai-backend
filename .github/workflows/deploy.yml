@@ -59,12 +59,11 @@ jobs:
           # Optional. Comma-separated IDs, set both or neither. Unset keeps the functions outside a VPC.
           VPC_SUBNET_IDS: ${{ vars.DEV_VPC_SUBNET_IDS }}
           VPC_SECURITY_GROUP_IDS: ${{ vars.DEV_VPC_SECURITY_GROUP_IDS }}
-          # Preferred: the Lambda reads these secrets from Secrets Manager, so their values never enter its configuration.
+          # Preferred: the Lambda reads the database credentials from Secrets Manager, so they never enter its configuration.
           DATABASE_SECRET_ARN: ${{ vars.DEV_DATABASE_SECRET_ARN }}
           DATABASE_HOST: ${{ vars.DEV_DATABASE_HOST }}
           DATABASE_PORT: ${{ vars.DEV_DATABASE_PORT }}
           DATABASE_NAME: ${{ vars.DEV_DATABASE_NAME }}
-          OPENROUTER_API_KEY_SECRET_ARN: ${{ vars.DEV_OPENROUTER_API_KEY_SECRET_ARN }}
         run: |
           if [ -n "$DATABASE_SECRET_ARN" ]; then
             test -n "$DATABASE_HOST" || { echo "Set DEV_DATABASE_HOST with DEV_DATABASE_SECRET_ARN."; exit 1; }
@@ -74,12 +73,7 @@ jobs:
             test -n "$DATABASE_URL" || { echo "Set DEV_DATABASE_SECRET_ARN (preferred) or the DEV_DATABASE_URL secret."; exit 1; }
             echo "::warning::DEV_DATABASE_SECRET_ARN is not set. The database URL is passed in plain text and is visible in the Lambda configuration."
           fi
-          if [ -n "$OPENROUTER_API_KEY_SECRET_ARN" ]; then
-            OPENROUTER_API_KEY=""
-          else
-            test -n "$OPENROUTER_API_KEY" || { echo "Set DEV_OPENROUTER_API_KEY_SECRET_ARN (preferred) or the DEV_OPENROUTER_API_KEY secret."; exit 1; }
-            echo "::warning::DEV_OPENROUTER_API_KEY_SECRET_ARN is not set. The OpenRouter key is passed in plain text and is visible in the Lambda configuration."
-          fi
+          test -n "$OPENROUTER_API_KEY" || { echo "Set the DEV_OPENROUTER_API_KEY secret."; exit 1; }
           if { [ -n "$VPC_SUBNET_IDS" ] && [ -z "$VPC_SECURITY_GROUP_IDS" ]; } || { [ -z "$VPC_SUBNET_IDS" ] && [ -n "$VPC_SECURITY_GROUP_IDS" ]; }; then
             echo "Set both DEV_VPC_SUBNET_IDS and DEV_VPC_SECURITY_GROUP_IDS, or neither."
             exit 1
@@ -101,7 +95,6 @@ jobs:
               "DatabaseHost=\"${DATABASE_HOST}\"" \
               "DatabasePort=\"${DATABASE_PORT:-5432}\"" \
               "DatabaseName=\"${DATABASE_NAME}\"" \
-              "OpenRouterApiKeySecretArn=\"${OPENROUTER_API_KEY_SECRET_ARN}\"" \
               "DatabaseUrl=\"${DATABASE_URL}\"" \
               "OpenRouterApiKey=\"${OPENROUTER_API_KEY}\"" \
               "GoogleClientId=${GOOGLE_CLIENT_ID}" \

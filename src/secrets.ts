@@ -2,8 +2,8 @@ import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-sec
 import type { PoolConfig } from "pg";
 
 /**
- * Secret values are read from AWS Secrets Manager at run time, so the Lambda environment holds
- * only secret ARNs. DATABASE_URL and OPENROUTER_API_KEY still work for local runs and tests.
+ * Database credentials are read from AWS Secrets Manager at run time, so the Lambda environment holds
+ * only the secret ARN. DATABASE_URL still works for local runs and tests.
  */
 
 export type SecretFetcher = (secretId: string) => Promise<string>;
@@ -60,16 +60,6 @@ export async function databaseCredentials(secretId: string): Promise<DatabaseCre
     throw new Error("database secret needs a username and a password");
   }
   return { username, password };
-}
-
-/** Fills OPENROUTER_API_KEY from its secret when only the ARN is set. */
-export async function environmentWithSecrets(env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
-  const resolved = { ...env };
-  const keyArn = (env.OPENROUTER_API_KEY_SECRET_ARN || "").trim();
-  if (!resolved.OPENROUTER_API_KEY && keyArn) {
-    resolved.OPENROUTER_API_KEY = (await readSecret(keyArn)).trim();
-  }
-  return resolved;
 }
 
 /**

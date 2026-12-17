@@ -38,7 +38,6 @@ Copy the values in `.env.example`. Leave `OPENROUTER_API_KEY` empty in that file
 | `OPENROUTER_REASONING`                                                   | `off` for `tencent/hy4-flash`. Default `minimal`                                                                                  |
 | `OPENROUTER_API_KEY`                                                     | OpenRouter key                                                                                                                    |
 | `DATABASE_SECRET_ARN`, `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME` | Hosted stacks. Used instead of `DATABASE_URL`: credentials come from a Secrets Manager secret with JSON `username` and `password` |
-| `OPENROUTER_API_KEY_SECRET_ARN`                                          | Hosted stacks. Used instead of `OPENROUTER_API_KEY`: the key comes from Secrets Manager                                           |
 | `DAILY_ATTEMPTS`                                                         | Attempts per user per day. Default `3`                                                                                            |
 | `DAILY_SPEND_CEILING_USD`                                                | Daily spend ceiling. Default `10`                                                                                                 |
 | `ESTIMATED_MAX_COST_USD`                                                 | Amount reserved for each hold. Default `0.20`                                                                                     |
@@ -80,19 +79,19 @@ The hosted API is a Lambda function. Build the package on Linux. The canvas libr
 
 Both stacks are configured the same way. Each workflow reads the settings below, where `<ENV>` is `DEV` or `PROD`.
 
-| Setting                                                | Kind     | Purpose                                                                                                                                  |
-| ------------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `<ENV>_DATABASE_SECRET_ARN`                            | Variable | Secret with JSON `username` and `password`, such as the RDS-managed master secret                                                        |
-| `<ENV>_DATABASE_HOST`, `<ENV>_DATABASE_NAME`           | Variable | Required with the secret ARN                                                                                                             |
-| `<ENV>_DATABASE_PORT`                                  | Variable | Optional. Default `5432`                                                                                                                 |
-| `<ENV>_OPENROUTER_API_KEY_SECRET_ARN`                  | Variable | Secret whose string value is the OpenRouter key                                                                                          |
-| `<ENV>_VPC_SUBNET_IDS`, `<ENV>_VPC_SECURITY_GROUP_IDS` | Variable | Optional, both or neither. Comma-separated IDs                                                                                           |
-| `<ENV>_GOOGLE_CLIENT_ID`                               | Secret   | The Google OAuth web client ID                                                                                                           |
-| `<ENV>_OPENROUTER_MODEL`, `<ENV>_OPENROUTER_REASONING` | Secret   | Optional. Default `tencent/hy4-flash` with reasoning `off`                                                                               |
-| `<ENV>_DATABASE_URL`, `<ENV>_OPENROUTER_API_KEY`       | Secret   | Fallback only, used while a secret ARN is not set. The value is then visible in the Lambda configuration and the deploy prints a warning |
-| `DEV_AWS_ACCESS_KEY_ID`, `DEV_AWS_SECRET_ACCESS_KEY`   | Secret   | Deploy credentials, shared by both stacks                                                                                                |
+| Setting                                                | Kind     | Purpose                                                                                                                                                 |
+| ------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<ENV>_DATABASE_SECRET_ARN`                            | Variable | Secret with JSON `username` and `password`, such as the RDS-managed master secret                                                                       |
+| `<ENV>_DATABASE_HOST`, `<ENV>_DATABASE_NAME`           | Variable | Required with the secret ARN                                                                                                                            |
+| `<ENV>_DATABASE_PORT`                                  | Variable | Optional. Default `5432`                                                                                                                                |
+| `<ENV>_VPC_SUBNET_IDS`, `<ENV>_VPC_SECURITY_GROUP_IDS` | Variable | Optional, both or neither. Comma-separated IDs                                                                                                          |
+| `<ENV>_GOOGLE_CLIENT_ID`                               | Secret   | The Google OAuth web client ID                                                                                                                          |
+| `<ENV>_OPENROUTER_MODEL`, `<ENV>_OPENROUTER_REASONING` | Secret   | Optional. Default `tencent/hy4-flash` with reasoning `off`                                                                                              |
+| `<ENV>_OPENROUTER_API_KEY`                             | Secret   | The OpenRouter key. Passed to the Lambda environment                                                                                                    |
+| `<ENV>_DATABASE_URL`                                   | Secret   | Fallback only, used while `<ENV>_DATABASE_SECRET_ARN` is not set. The value is then visible in the Lambda configuration and the deploy prints a warning |
+| `DEV_AWS_ACCESS_KEY_ID`, `DEV_AWS_SECRET_ACCESS_KEY`   | Secret   | Deploy credentials, shared by both stacks                                                                                                               |
 
-With the secret ARNs set, the Lambda environment holds only ARNs. Each function may read only the secrets it uses. The functions read the secrets once per container. When the database rejects the password, as after a rotation of an RDS-managed secret, they read it again and retry once.
+Only the database credentials live in Secrets Manager. With `<ENV>_DATABASE_SECRET_ARN` set, the Lambda environment holds the secret ARN, not the password, and the functions may read only that secret. They read it once per container. When the database rejects the password, as after a rotation of an RDS-managed secret, they read it again and retry once.
 
 After `sam deploy`, each workflow invokes the stack's `MigrateFunction`, which applies any migration in `migrations/` that the database has not recorded. A failed migration fails the deploy. The new code is already live by then, so keep migrations backward compatible with the code before them. In each environment one database user serves both the API and the migrations, so it must be able to create tables.
 

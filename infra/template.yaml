@@ -3,7 +3,7 @@ Transform: AWS::Serverless-2016-10-31
 Description: TradeTrust AI template generator. One Function URL serves health, quota, and generate.
 
 Parameters:
-  # Preferred: secrets stay in Secrets Manager and only their ARNs reach the Lambda environment.
+  # Preferred: database credentials stay in Secrets Manager and only the ARN reaches the Lambda environment.
   DatabaseSecretArn:
     Type: String
     Default: ""
@@ -17,11 +17,7 @@ Parameters:
   DatabaseName:
     Type: String
     Default: ""
-  OpenRouterApiKeySecretArn:
-    Type: String
-    Default: ""
-    Description: Secret whose string value is the OpenRouter API key
-  # Fallback while a stack moves to Secrets Manager. These values are visible in the Lambda configuration.
+  # Fallback while a stack moves to Secrets Manager. The value is visible in the Lambda configuration.
   DatabaseUrl:
     Type: String
     NoEcho: true
@@ -29,7 +25,6 @@ Parameters:
   OpenRouterApiKey:
     Type: String
     NoEcho: true
-    Default: ""
   GoogleClientId:
     Type: String
   OpenRouterModel:
@@ -67,8 +62,6 @@ Parameters:
 
 Conditions:
   HasDatabaseSecret: !Not [!Equals [!Ref DatabaseSecretArn, ""]]
-  HasOpenRouterSecret: !Not [!Equals [!Ref OpenRouterApiKeySecretArn, ""]]
-  HasApiSecret: !Or [!Condition HasDatabaseSecret, !Condition HasOpenRouterSecret]
   UseVpc: !And
     - !Not [!Equals [!Ref VpcSubnetIds, ""]]
     - !Not [!Equals [!Ref VpcSecurityGroupIds, ""]]
@@ -87,7 +80,6 @@ Globals:
         DATABASE_HOST: !Ref DatabaseHost
         DATABASE_PORT: !Ref DatabasePort
         DATABASE_NAME: !Ref DatabaseName
-        OPENROUTER_API_KEY_SECRET_ARN: !Ref OpenRouterApiKeySecretArn
         DATABASE_URL: !Ref DatabaseUrl
         OPENROUTER_API_KEY: !Ref OpenRouterApiKey
         GOOGLE_CLIENT_ID: !Ref GoogleClientId
@@ -107,13 +99,11 @@ Resources:
       Handler: lambda.handler
       Policies:
         - !If
-          - HasApiSecret
+          - HasDatabaseSecret
           - Statement:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource:
-                  - !If [HasDatabaseSecret, !Ref DatabaseSecretArn, !Ref AWS::NoValue]
-                  - !If [HasOpenRouterSecret, !Ref OpenRouterApiKeySecretArn, !Ref AWS::NoValue]
+                Resource: !Ref DatabaseSecretArn
           - !Ref AWS::NoValue
       # Above the 160 s model timeout, so a slow model reply ends as AI_TIMEOUT.
       Timeout: 180

@@ -4,7 +4,7 @@ import type { PoolConfig } from "pg";
 import { getConfig } from "./config";
 import { getPool, migrate as applyMigrations, onCredentialsRejected } from "./db";
 import { createOpenRouterClient } from "./openrouter";
-import { environmentWithSecrets, forgetSecret, secretPoolConfig } from "./secrets";
+import { forgetSecret, secretPoolConfig } from "./secrets";
 import { App, handleAnonymise, logServiceFailure, route } from "./service";
 
 type HeaderValue = string | undefined;
@@ -27,10 +27,10 @@ export type FunctionUrlResult = {
 type Resolved = { env: NodeJS.ProcessEnv; database: string | PoolConfig };
 let resolved: Promise<Resolved> | undefined;
 
-/** Reads the secrets once per container. A failure is not kept, so the next request tries again. */
+/** Reads the database secret once per container. A failure is not kept, so the next request tries again. */
 async function resolveOnce(): Promise<Resolved> {
   resolved ??= (async () => {
-    const env = await environmentWithSecrets(process.env);
+    const env = process.env;
     const secretArn = (env.DATABASE_SECRET_ARN || "").trim();
     if (!secretArn) return { env, database: getConfig(env).databaseUrl };
     onCredentialsRejected(() => forgetSecret(secretArn));

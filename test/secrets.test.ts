@@ -2,16 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Pool, PoolClient } from "pg";
 import { connect, credentialPoolOptions, onCredentialsRejected } from "../src/db";
-import {
-  databaseCredentials,
-  environmentWithSecrets,
-  forgetSecret,
-  secretPoolConfig,
-  setSecretFetcher,
-} from "../src/secrets";
+import { databaseCredentials, forgetSecret, readSecret, secretPoolConfig, setSecretFetcher } from "../src/secrets";
 
 const DB_ARN = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:rds-db";
-const KEY_ARN = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:openrouter";
 
 function fakeSecrets(values: Record<string, string>): { reads: string[] } {
   const reads: string[] = [];
@@ -26,18 +19,6 @@ function fakeSecrets(values: Record<string, string>): { reads: string[] } {
 test.afterEach(() => {
   setSecretFetcher();
   onCredentialsRejected(undefined);
-});
-
-test("the OpenRouter key is read from its secret only when no plain key is set", async () => {
-  const { reads } = fakeSecrets({ [KEY_ARN]: " sk-from-secret \n" });
-  const env = await environmentWithSecrets({ OPENROUTER_API_KEY_SECRET_ARN: KEY_ARN, OPENROUTER_API_KEY: "" });
-  assert.equal(env.OPENROUTER_API_KEY, "sk-from-secret");
-  const plain = await environmentWithSecrets({
-    OPENROUTER_API_KEY_SECRET_ARN: KEY_ARN,
-    OPENROUTER_API_KEY: "sk-plain",
-  });
-  assert.equal(plain.OPENROUTER_API_KEY, "sk-plain");
-  assert.deepEqual(reads, [KEY_ARN]);
 });
 
 test("database settings come from the secret, and the password is read per connection", async () => {
@@ -86,11 +67,10 @@ test("a failed secret read is retried on the next request", async () => {
   setSecretFetcher(async () => {
     calls += 1;
     if (calls === 1) throw new Error("throttled");
-    return "sk-later";
+    return "later";
   });
-  const env = { OPENROUTER_API_KEY_SECRET_ARN: KEY_ARN };
-  await assert.rejects(environmentWithSecrets(env), /throttled/);
-  assert.equal((await environmentWithSecrets(env)).OPENROUTER_API_KEY, "sk-later");
+  await assert.rejects(readSecret(DB_ARN), /throttled/);
+  assert.equal(await readSecret(DB_ARN), "later");
 });
 
 test("a remote database host uses TLS with the RDS CA, a local one does not", () => {
