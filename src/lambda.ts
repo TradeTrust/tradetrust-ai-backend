@@ -5,7 +5,7 @@ import { getConfig } from "./config";
 import { getPool, migrate as applyMigrations, onCredentialsRejected } from "./db";
 import { createOpenRouterClient } from "./openrouter";
 import { forgetSecret, secretPoolConfig } from "./secrets";
-import { App, handleAnonymise, logServiceFailure, route } from "./service";
+import { App, describeFailure, handleAnonymise, logServiceFailure, route } from "./service";
 
 type HeaderValue = string | undefined;
 
@@ -113,7 +113,8 @@ export async function migrate(): Promise<{ migrations: string[] }> {
     await applyMigrations(pool, directory);
   } catch (error) {
     logServiceFailure(error);
-    throw new Error("migration failed", { cause: error });
+    // The deploy log shows this message, so it carries the cause with secrets removed.
+    throw new Error(`migration failed: ${describeFailure(error)}`, { cause: error });
   }
   const migrations = readdirSync(directory)
     .filter((name) => name.endsWith(".sql"))

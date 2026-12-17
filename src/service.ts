@@ -64,6 +64,13 @@ function redacted(text: string): string {
     .slice(0, 500);
 }
 
+/** Error code and message with tokens, addresses, and database URLs removed. Safe to show in a deploy log. */
+export function describeFailure(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const message = error instanceof Error ? redacted(error.message) : "";
+  return typeof code === "string" && code ? `${code} ${message}` : message;
+}
+
 /** Server log for an unexpected failure. Tokens, addresses, and database URLs are removed. */
 export function logServiceFailure(error: unknown): void {
   const name = error instanceof Error ? error.name : "Error";
