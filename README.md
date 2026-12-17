@@ -27,20 +27,22 @@ The database is `template_generator` on `localhost:54329`. `npm run dev` and `np
 
 Copy the values in `.env.example`. Leave `OPENROUTER_API_KEY` empty in that file and put the real key only in `.env`.
 
-| Variable                  | Purpose                                             |
-| ------------------------- | --------------------------------------------------- |
-| `DATABASE_URL`            | Postgres connection string                          |
-| `PORT`                    | HTTP port, `8080` locally                           |
-| `GOOGLE_CLIENT_ID`        | One Google OAuth web client ID                      |
-| `ALLOW_TEST_TOKENS`       | Dev and CI only. Ignored when `NODE_ENV=production` |
-| `AI_ENABLED`              | Send uploads to OpenRouter when `true`              |
-| `OPENROUTER_MODEL`        | Model id, `tencent/hy4-flash`                       |
-| `OPENROUTER_REASONING`    | `off` for `tencent/hy4-flash`. Default `minimal`    |
-| `OPENROUTER_API_KEY`      | OpenRouter key                                      |
-| `DAILY_ATTEMPTS`          | Attempts per user per day. Default `3`              |
-| `DAILY_SPEND_CEILING_USD` | Daily spend ceiling. Default `10`                   |
-| `ESTIMATED_MAX_COST_USD`  | Amount reserved for each hold. Default `0.20`       |
-| `CORS_ORIGINS`            | Browser origins allowed to call the API             |
+| Variable                                                                 | Purpose                                                                                                                           |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                           | Postgres connection string                                                                                                        |
+| `PORT`                                                                   | HTTP port, `8080` locally                                                                                                         |
+| `GOOGLE_CLIENT_ID`                                                       | One Google OAuth web client ID                                                                                                    |
+| `ALLOW_TEST_TOKENS`                                                      | Dev and CI only. Ignored when `NODE_ENV=production`                                                                               |
+| `AI_ENABLED`                                                             | Send uploads to OpenRouter when `true`                                                                                            |
+| `OPENROUTER_MODEL`                                                       | Model id, `tencent/hy4-flash`                                                                                                     |
+| `OPENROUTER_REASONING`                                                   | `off` for `tencent/hy4-flash`. Default `minimal`                                                                                  |
+| `OPENROUTER_API_KEY`                                                     | OpenRouter key                                                                                                                    |
+| `DATABASE_SECRET_ARN`, `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME` | Hosted stacks. Used instead of `DATABASE_URL`: credentials come from a Secrets Manager secret with JSON `username` and `password` |
+| `OPENROUTER_API_KEY_SECRET_ARN`                                          | Hosted stacks. Used instead of `OPENROUTER_API_KEY`: the key comes from Secrets Manager                                           |
+| `DAILY_ATTEMPTS`                                                         | Attempts per user per day. Default `3`                                                                                            |
+| `DAILY_SPEND_CEILING_USD`                                                | Daily spend ceiling. Default `10`                                                                                                 |
+| `ESTIMATED_MAX_COST_USD`                                                 | Amount reserved for each hold. Default `0.20`                                                                                     |
+| `CORS_ORIGINS`                                                           | Browser origins allowed to call the API                                                                                           |
 
 ## API
 
@@ -74,7 +76,29 @@ npm test
 
 ## Deploy
 
-The hosted API is a Lambda function. Build the package on Linux. The canvas library needs the Linux binary, so a package built on macOS will not run there. A push to `dev` deploys the development stack. A push to `main` deploys production. Run the database migration before the functions run. `npm run dev` remains the local server.
+The hosted API is a Lambda function. Build the package on Linux. The canvas library needs the Linux binary, so a package built on macOS will not run there. A push to `dev` deploys the development stack. A push to `main` deploys production. `npm run dev` remains the local server.
+
+Both stacks are configured the same way. Each workflow reads the settings below, where `<ENV>` is `DEV` or `PROD`.
+
+| Setting                                                | Kind     | Purpose                                                                                                                                  |
+| ------------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `<ENV>_DATABASE_SECRET_ARN`                            | Variable | Secret with JSON `username` and `password`, such as the RDS-managed master secret                                                        |
+| `<ENV>_DATABASE_HOST`, `<ENV>_DATABASE_NAME`           | Variable | Required with the secret ARN                                                                                                             |
+| `<ENV>_DATABASE_PORT`                                  | Variable | Optional. Default `5432`                                                                                                                 |
+| `<ENV>_OPENROUTER_API_KEY_SECRET_ARN`                  | Variable | Secret whose string value is the OpenRouter key                                                                                          |
+| `<ENV>_VPC_SUBNET_IDS`, `<ENV>_VPC_SECURITY_GROUP_IDS` | Variable | Optional, both or neither. Comma-separated IDs                                                                                           |
+| `<ENV>_GOOGLE_CLIENT_ID`                               | Secret   | The Google OAuth web client ID                                                                                                           |
+| `<ENV>_OPENROUTER_MODEL`, `<ENV>_OPENROUTER_REASONING` | Secret   | Optional. Default `tencent/hy4-flash` with reasoning `off`                                                                               |
+| `<ENV>_DATABASE_URL`, `<ENV>_OPENROUTER_API_KEY`       | Secret   | Fallback only, used while a secret ARN is not set. The value is then visible in the Lambda configuration and the deploy prints a warning |
+| `DEV_AWS_ACCESS_KEY_ID`, `DEV_AWS_SECRET_ACCESS_KEY`   | Secret   | Deploy credentials, shared by both stacks                                                                                                |
+
+With the secret ARNs set, the Lambda environment holds only ARNs. Each function may read only the secrets it uses. The functions read the secrets once per container. When the database rejects the password, as after a rotation of an RDS-managed secret, they read it again and retry once.
+
+After `sam deploy`, each workflow invokes the stack's `MigrateFunction`, which applies any migration in `migrations/` that the database has not recorded. A failed migration fails the deploy. The new code is already live by then, so keep migrations backward compatible with the code before them. In each environment one database user serves both the API and the migrations, so it must be able to create tables.
+
+A stack joins its database's VPC when both VPC variables are set. All three functions then run in those private subnets. The subnets need a route to a NAT gateway so the functions can reach OpenRouter, Google and Secrets Manager, and the database security group must allow TCP 5432 from the Lambda security group. Without the variables, the stack stays outside a VPC.
+
+The AWS user the workflows deploy with needs `cloudformation:DescribeStacks` and `lambda:InvokeFunction` on the migrate function, besides what `sam deploy` needs.
 
 ```bash
 npm run package:lambda

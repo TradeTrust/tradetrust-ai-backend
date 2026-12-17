@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { handler } from "../src/lambda";
+import { closePool, getPool } from "../src/db";
+import { getConfig } from "../src/config";
+import { handler, migrate } from "../src/lambda";
 
 test("the function url handler answers health without calling the model", async () => {
   const response = await handler({
@@ -48,4 +50,20 @@ test("a base64 json body is decoded for the function url", async () => {
   });
   assert.equal(response.statusCode, 401);
   assert.match(response.body, /AUTH_REQUIRED/);
+});
+
+test("the migrate handler applies every packaged migration and is safe to run again", async () => {
+  try {
+    const first = await migrate();
+    const second = await migrate();
+    assert.deepEqual(second, first);
+    assert.ok(first.migrations.includes("001_init.sql"));
+    const applied = await getPool(getConfig().databaseUrl).query("SELECT id FROM schema_migrations ORDER BY id");
+    assert.deepEqual(
+      applied.rows.map((row: { id: string }) => row.id),
+      first.migrations,
+    );
+  } finally {
+    await closePool();
+  }
 });

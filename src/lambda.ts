@@ -1,6 +1,10 @@
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
+import type { PoolConfig } from "pg";
 import { getConfig } from "./config";
-import { getPool } from "./db";
+import { getPool, migrate as applyMigrations, onCredentialsRejected } from "./db";
 import { createOpenRouterClient } from "./openrouter";
+import { environmentWithSecrets, forgetSecret, secretPoolConfig } from "./secrets";
 import { App, handleAnonymise, logServiceFailure, route } from "./service";
 
 type HeaderValue = string | undefined;
@@ -20,10 +24,29 @@ export type FunctionUrlResult = {
   body: string;
 };
 
-function application(): App {
-  const config = getConfig();
+type Resolved = { env: NodeJS.ProcessEnv; database: string | PoolConfig };
+let resolved: Promise<Resolved> | undefined;
+
+/** Reads the secrets once per container. A failure is not kept, so the next request tries again. */
+async function resolveOnce(): Promise<Resolved> {
+  resolved ??= (async () => {
+    const env = await environmentWithSecrets(process.env);
+    const secretArn = (env.DATABASE_SECRET_ARN || "").trim();
+    if (!secretArn) return { env, database: getConfig(env).databaseUrl };
+    onCredentialsRejected(() => forgetSecret(secretArn));
+    return { env, database: await secretPoolConfig(env) };
+  })().catch((error: unknown) => {
+    resolved = undefined;
+    throw error;
+  });
+  return resolved;
+}
+
+async function application(): Promise<App> {
+  const { env, database } = await resolveOnce();
+  const config = getConfig(env);
   const ai = config.aiEnabled ? createOpenRouterClient(config) : undefined;
-  return { pool: getPool(config.databaseUrl), config, ai };
+  return { pool: getPool(database), config, ai };
 }
 
 /** One Function URL serves health, quota, and generate. */
@@ -51,7 +74,7 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
       headers,
       body: body ? new Uint8Array(body) : undefined,
     });
-    const response = await route(request, application());
+    const response = await route(request, await application());
     return result(response, await response.text());
   } catch (error) {
     logServiceFailure(error);
@@ -65,8 +88,36 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
 
 /** Daily EventBridge handler. Clears Google ids idle for 90 days. */
 export async function anonymise(): Promise<{ cleared: number }> {
-  const app = application();
+  const app = await application();
   const cleared = await handleAnonymise(app);
   console.info(JSON.stringify({ event: "anonymise", cleared }));
   return { cleared };
+}
+
+/** `migrations/` sits beside the handler in the Lambda package, and one level up when run from src. */
+function migrationsDirectory(): string {
+  const candidates = [path.join(__dirname, "migrations"), path.join(__dirname, "..", "migrations")];
+  const directory = candidates.find((candidate) => existsSync(candidate));
+  if (!directory) throw new Error("migrations directory is missing");
+  return directory;
+}
+
+/**
+ * Invoked by the deploy workflow after `sam deploy`. Runs inside the database's VPC, so a private
+ * database needs no other route. Already applied files are skipped; a failure throws so the invoke fails.
+ */
+export async function migrate(): Promise<{ migrations: string[] }> {
+  const directory = migrationsDirectory();
+  try {
+    const { pool } = await application();
+    await applyMigrations(pool, directory);
+  } catch (error) {
+    logServiceFailure(error);
+    throw new Error("migration failed", { cause: error });
+  }
+  const migrations = readdirSync(directory)
+    .filter((name) => name.endsWith(".sql"))
+    .sort((left, right) => left.localeCompare(right));
+  console.info(JSON.stringify({ event: "migrate", migrations }));
+  return { migrations };
 }

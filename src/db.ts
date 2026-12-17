@@ -68,10 +68,25 @@ export function poolOptions(databaseUrl: string, onLambda = Boolean(process.env.
   };
 }
 
-export function getPool(databaseUrl: string): Pool {
+/** Settings from Secrets Manager: TLS with the RDS CA unless the host is local. */
+export function credentialPoolOptions(
+  base: PoolConfig,
+  onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME),
+): PoolConfig {
+  const local = localPostgresHost(base.host);
+  return {
+    ...base,
+    max: onLambda ? 1 : 10,
+    idleTimeoutMillis: onLambda ? 10_000 : undefined,
+    ssl: local ? undefined : { rejectUnauthorized: true, ca: amazonRdsCa() },
+  };
+}
+
+/** A connection string, or connection settings built from a Secrets Manager secret. */
+export function getPool(source: string | PoolConfig): Pool {
   if (pool) return pool;
   const onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
-  pool = new Pool(poolOptions(databaseUrl, onLambda));
+  pool = new Pool(typeof source === "string" ? poolOptions(source, onLambda) : credentialPoolOptions(source, onLambda));
   pool.on("error", () => {
     console.error(JSON.stringify({ event: "db_pool_error" }));
   });
@@ -90,8 +105,28 @@ export async function closePool(): Promise<void> {
   await current.end();
 }
 
+const INVALID_PASSWORD = "28P01";
+let refreshCredentials: (() => void) | undefined;
+
+/** Called when the database rejects the password, so the next connection reads the secret again. */
+export function onCredentialsRejected(refresh: (() => void) | undefined): void {
+  refreshCredentials = refresh;
+}
+
+/** A rejected password is retried once with freshly read credentials, which covers a rotation. */
+export async function connect(db: Pool): Promise<PoolClient> {
+  try {
+    return await db.connect();
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code !== INVALID_PASSWORD || !refreshCredentials) throw error;
+    refreshCredentials();
+    return db.connect();
+  }
+}
+
 export async function withClient<T>(db: Pool, run: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await db.connect();
+  const client = await connect(db);
   try {
     return await run(client);
   } finally {
@@ -125,7 +160,7 @@ function releaseMigrationClient(client: PoolClient, unlockError: unknown): void 
 }
 
 export async function migrate(db: Pool, directory = path.join(process.cwd(), "migrations")): Promise<void> {
-  const client = await db.connect();
+  const client = await connect(db);
   let migrationError: unknown;
   let unlockError: unknown;
   try {
